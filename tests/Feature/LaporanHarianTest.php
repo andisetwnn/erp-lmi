@@ -8,11 +8,13 @@ use App\Models\Master\Sales;
 use App\Models\Master\Spr;
 use App\Models\Master\TargetMarketing;
 use App\Models\Master\TipeRumah;
+use App\Services\GambarLaporanHarian;
 use App\Services\LaporanHarianService;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
@@ -109,27 +111,68 @@ it('menampilkan persediaan rumah seperti di dashboard direksi', function () {
         ->toMatch('/Dibangun, blm akad\s+\d+\s+1 terjual · \d+ blm/');
 });
 
-it('hanya menampilkan pesan tanpa mengirim saat --lihat', function () {
+it('hanya menampilkan teks dan menyimpan gambar tanpa mengirim saat --lihat', function () {
     Http::fake();
+    sprLh('LG', '1', 'approved', '2026-11-29');
+    $berkas = storage_path('app/laporan-harian/2026-11-29-'.Str::slug($this->proyek->nama_proyek).'.png');
+    @unlink($berkas);
 
     $this->artisan('laporan:harian', ['--tanggal' => '2026-11-29', '--lihat' => true])
         ->expectsOutputToContain('Laporan Harian</b> · Minggu, 29 Nov 2026')
         ->assertSuccessful();
 
     Http::assertNothingSent();
+    expect(is_file($berkas))->toBeTrue();
+    @unlink($berkas);
 });
 
-it('mengirim laporan kemarin ke grup Telegram', function () {
+it('mengirim teks lalu gambar laporan kemarin ke grup Telegram', function () {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => []])]);
     sprLh('LC', '1', 'approved', CarbonImmutable::yesterday()->toDateString());
 
     $this->artisan('laporan:harian')->assertSuccessful();
 
-    Http::assertSent(fn ($r) => str_contains($r->url(), '/bot123:ABC/sendMessage')
-        && $r['chat_id'] === '-100777'
-        && $r['parse_mode'] === 'HTML'
-        && str_contains($r['text'], 'Laporan Harian</b> · '.CarbonImmutable::yesterday()->locale('id')->translatedFormat('l, d M Y'))
-        && str_contains($r['text'], '<b>KEMARIN</b>   Penjualan <b>1</b>'));
+    $kiriman = Http::recorded()->map(fn ($pasangan) => $pasangan[0]);
+    $bagian = fn ($r, string $nama) => collect($r->data())->firstWhere('name', $nama)['contents'] ?? null;
+
+    expect($kiriman)->toHaveCount(2);
+
+    [$teks, $foto] = [$kiriman[0], $kiriman[1]];
+
+    // Gambar menyusul sesudah teks, tanpa keterangan.
+    expect($foto->url())->toContain('/bot123:ABC/sendPhoto')
+        ->and($foto->hasFile('photo'))->toBeTrue()
+        ->and($bagian($foto, 'chat_id'))->toBe('-100777')
+        ->and($bagian($foto, 'caption'))->toBeNull();
+
+    expect($teks->url())->toContain('/sendMessage')
+        ->and($teks['parse_mode'])->toBe('HTML')
+        ->and($teks['text'])->toContain('Laporan Harian</b> · '.CarbonImmutable::yesterday()->locale('id')->translatedFormat('l, d M Y'))
+        ->and($teks['text'])->toContain('<b>KEMARIN</b>   Penjualan <b>1</b>');
+});
+
+it('membuat gambar PNG selebar 1080 piksel', function () {
+    sprLh('LE', '1', 'akad', '2026-09-01', '2026-10-15');
+
+    $gambar = app(LaporanHarianService::class)->gambar(CarbonImmutable::parse('2026-11-29'));
+    $ukuran = getimagesizefromstring($gambar[0]['png']);
+
+    expect($gambar)->toHaveCount(1)
+        ->and($ukuran[0])->toBe(1080)
+        ->and($ukuran['mime'])->toBe('image/png');
+});
+
+it('tetap mengirim teks bila gambar gagal dibuat', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => []])]);
+    sprLh('LF', '1', 'approved', CarbonImmutable::yesterday()->toDateString());
+    $this->mock(GambarLaporanHarian::class)->shouldReceive('buat')->andThrow(new RuntimeException('GD tidak ada'));
+
+    $this->artisan('laporan:harian')
+        ->expectsOutputToContain('Gambar tidak dibuat')
+        ->assertSuccessful();
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/sendMessage'));
 });
 
 it('gagal dengan pesan jelas bila bot belum diatur', function () {

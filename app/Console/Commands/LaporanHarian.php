@@ -6,11 +6,12 @@ use App\Services\LaporanHarianService;
 use App\Services\TelegramService;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 use Throwable;
 
 class LaporanHarian extends Command
 {
-    protected $signature = 'laporan:harian {--tanggal= : Tanggal data (Y-m-d); bawaan kemarin} {--lihat : Tampilkan pesannya saja, tidak dikirim}';
+    protected $signature = 'laporan:harian {--tanggal= : Tanggal data (Y-m-d); bawaan kemarin} {--lihat : Tampilkan teksnya dan simpan gambarnya saja, tidak dikirim}';
 
     protected $description = 'Kirim laporan harian marketing (persediaan, target vs realisasi penjualan & akad) ke grup Telegram';
 
@@ -26,11 +27,20 @@ class LaporanHarian extends Command
             return self::FAILURE;
         }
 
-        $pesan = $laporan->susun($tanggal);
+        $data = $laporan->data($tanggal);
+        $teks = $laporan->susun($tanggal, $data);
+        $gambar = $this->buatGambar($laporan, $tanggal, $data);
 
         if ($this->option('lihat')) {
-            foreach ($pesan as $p) {
-                $this->line($p);
+            foreach ($gambar as $i => $g) {
+                $path = storage_path('app/laporan-harian/'.$tanggal->format('Y-m-d').'-'.Str::slug($data[$i]['proyek']).'.png');
+                @mkdir(dirname($path), 0775, true);
+                file_put_contents($path, $g['png']);
+                $this->info('Gambar: '.$path);
+            }
+
+            foreach ($teks as $t) {
+                $this->line($t);
                 $this->newLine();
             }
 
@@ -45,9 +55,11 @@ class LaporanHarian extends Command
             return self::FAILURE;
         }
 
+        // Teks lebih dulu (tampil di notifikasi), disusul gambar tanpa keterangan.
+        // Gambar yang gagal tidak menggagalkan laporan — teksnya sudah lengkap.
         try {
-            foreach ($pesan as $p) {
-                $telegram->kirim((string) $chatId, $p);
+            foreach ($teks as $t) {
+                $telegram->kirim((string) $chatId, $t);
             }
         } catch (Throwable $e) {
             report($e);
@@ -56,8 +68,30 @@ class LaporanHarian extends Command
             return self::FAILURE;
         }
 
-        $this->info('Laporan '.$tanggal->format('d/m/Y').' terkirim ('.count($pesan).' pesan).');
+        foreach ($gambar as $i => $g) {
+            try {
+                $telegram->kirimFoto((string) $chatId, $g['png'], 'laporan-'.Str::slug($data[$i]['proyek']).'.png');
+            } catch (Throwable $e) {
+                report($e);
+                $this->warn('Gambar tidak terkirim: '.$e->getMessage());
+            }
+        }
+
+        $this->info('Laporan '.$tanggal->format('d/m/Y').' terkirim ('.count($gambar).' gambar, '.count($teks).' pesan).');
 
         return self::SUCCESS;
+    }
+
+    /** @return list<array{png: string}> kosong bila gambar gagal dibuat */
+    private function buatGambar(LaporanHarianService $laporan, CarbonImmutable $tanggal, array $data): array
+    {
+        try {
+            return $laporan->gambar($tanggal, $data);
+        } catch (Throwable $e) {
+            report($e);
+            $this->warn('Gambar tidak dibuat: '.$e->getMessage());
+
+            return [];
+        }
     }
 }

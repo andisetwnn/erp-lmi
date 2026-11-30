@@ -11,21 +11,24 @@ use Illuminate\Support\Facades\DB;
  * realisasi penjualan & akad, sama dengan Dashboard Direksi.
  *
  * Dikirim pagi hari, jadi isinya data sampai akhir tanggal yang dilaporkan
- * (bawaan kemarin). Tabel ditulis menurun per bulan karena dibaca di HP.
+ * (bawaan kemarin). Teks bertabel dikirim lebih dulu, disusul gambar ringkas
+ * per proyek tanpa keterangan.
  */
 class LaporanHarianService
 {
-    private const NAMA_BULAN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    private const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-    public function __construct(private RingkasanDireksiService $ringkasan) {}
+    public function __construct(
+        private RingkasanDireksiService $ringkasan,
+        private GambarLaporanHarian $gambar,
+    ) {}
 
     /**
-     * Susun laporan untuk satu tanggal. Biasanya satu pesan; dipecah per proyek
-     * bila melebihi batas panjang pesan Telegram.
+     * Angka laporan per proyek. Proyek tanpa kavling maupun target/realisasi dilewati.
      *
-     * @return list<string> pesan berformat HTML Telegram
+     * @return list<array<string, mixed>>
      */
-    public function susun(CarbonImmutable $tanggal): array
+    public function data(CarbonImmutable $tanggal): array
     {
         $tanggal = $tanggal->locale('id');
         $tahun = $tanggal->year;
@@ -33,25 +36,56 @@ class LaporanHarianService
         $marketing = $this->ringkasan->marketing($tahun, $tanggal);
         $harian = $this->harian($tanggal);
 
-        $kepala = '📊 <b>Laporan Harian</b> · '.$tanggal->translatedFormat('l, d M Y');
-
-        $blok = [];
+        $hasil = [];
         foreach ($persediaan['proyekList'] as $p) {
-            $total = (int) ($persediaan['totalKavling'][$p->id] ?? 0);
-            $adaMarketing = ($marketing['penjualanTarget'][$p->id] ?? 0) + ($marketing['akadTarget'][$p->id] ?? 0)
-                + ($marketing['penjualanReal'][$p->id] ?? 0) + ($marketing['akadReal'][$p->id] ?? 0) > 0;
+            $nilai = fn (string $kunci) => (int) (collect($persediaan['metrics'])->firstWhere('key', $kunci)['values'][$p->id] ?? 0);
+            $deret = fn (string $kunci) => array_values(array_map('intval', $marketing[$kunci][$p->id] ?? array_fill(1, 12, 0)));
 
-            if ($total === 0 && ! $adaMarketing) {
-                continue;
+            $baris = [
+                'proyek' => $p->nama_proyek,
+                'tahun' => $tahun,
+                'tanggal_teks' => $tanggal->translatedFormat('l, d M Y'),
+                'label_hari' => $this->labelHari($tanggal),
+                'harian' => ['penjualan' => $harian['penjualan'][$p->id] ?? 0, 'akad' => $harian['akad'][$p->id] ?? 0],
+                'persediaan' => [
+                    'total' => $nilai('total_kavling'), 'akad' => $nilai('akad'),
+                    'dibangun' => $nilai('sudah_dibangun'), 'dibangun_terjual' => $nilai('konsumen_aktif'),
+                    'belum' => $nilai('belum_dibangun'), 'belum_terjual' => $nilai('konsumen_non_lot'),
+                    'aktif' => $nilai('konsumen_aktif'), 'non_lot' => $nilai('konsumen_non_lot'),
+                    'stok' => $nilai('stok_berjalan'),
+                ],
+                'penjualan' => ['target' => $deret('penjualanTargetBulan'), 'real' => $deret('penjualanRealBulan')],
+                'akad' => ['target' => $deret('akadTargetBulan'), 'real' => $deret('akadRealBulan')],
+            ];
+
+            $adaMarketing = array_sum($baris['penjualan']['target']) + array_sum($baris['penjualan']['real'])
+                + array_sum($baris['akad']['target']) + array_sum($baris['akad']['real']) > 0;
+
+            if ($baris['persediaan']['total'] > 0 || $adaMarketing) {
+                $hasil[] = $baris;
             }
-
-            $blok[] = $this->blokProyek($p, $tanggal, $persediaan, $marketing, $harian);
         }
 
-        if ($blok === []) {
+        return $hasil;
+    }
+
+    /**
+     * Teks bertabel. Biasanya satu pesan; dipecah per proyek bila melebihi batas
+     * panjang pesan Telegram.
+     *
+     * @param  list<array<string, mixed>>|null  $data  hasil data(); dihitung ulang bila kosong
+     * @return list<string> pesan berformat HTML Telegram
+     */
+    public function susun(CarbonImmutable $tanggal, ?array $data = null): array
+    {
+        $data ??= $this->data($tanggal);
+        $kepala = '📊 <b>Laporan Harian</b> · '.$tanggal->locale('id')->translatedFormat('l, d M Y');
+
+        if ($data === []) {
             return [$kepala."\n\nBelum ada data proyek."];
         }
 
+        $blok = array_map(fn (array $d) => $this->blokTeks($d), $data);
         $satu = $kepala."\n".implode("\n\n", $blok);
 
         if (mb_strlen($satu) <= TelegramService::BATAS_PESAN) {
@@ -59,6 +93,19 @@ class LaporanHarianService
         }
 
         return array_map(fn (string $b) => $kepala."\n".$b, $blok);
+    }
+
+    /**
+     * Gambar ringkas per proyek, dikirim sesudah teks tanpa keterangan.
+     *
+     * @param  list<array<string, mixed>>|null  $data
+     * @return list<array{png: string}>
+     */
+    public function gambar(CarbonImmutable $tanggal, ?array $data = null): array
+    {
+        $data ??= $this->data($tanggal);
+
+        return array_map(fn (array $d) => ['png' => $this->gambar->buat($d)], $data);
     }
 
     /**
@@ -90,39 +137,31 @@ class LaporanHarianService
         };
     }
 
-    private function blokProyek($p, CarbonImmutable $tanggal, array $persediaan, array $marketing, array $harian): string
+    private function blokTeks(array $d): string
     {
-        $nilai = fn (string $kunci) => (int) (collect($persediaan['metrics'])->firstWhere('key', $kunci)['values'][$p->id] ?? 0);
-
-        $total = $nilai('total_kavling');
-        $akad = $nilai('akad');
-        $dibangun = $nilai('sudah_dibangun');
-        $belum = $nilai('belum_dibangun');
-        $aktif = $nilai('konsumen_aktif');
-        $nonLot = $nilai('konsumen_non_lot');
+        $p = $d['persediaan'];
 
         $baris = [
-            $this->barisAngka('Total kavling', $total),
-            $this->barisAngka('Akad', $akad, $total > 0 ? '('.round($akad / $total * 100).'%)' : ''),
-            $this->barisAngka('Dibangun, blm akad', $dibangun, "{$aktif} terjual · ".($dibangun - $aktif).' blm'),
-            $this->barisAngka('Belum dibangun', $belum, "{$nonLot} terjual · ".($belum - $nonLot).' blm'),
-            $this->barisAngka('Konsumen aktif', $aktif),
-            $this->barisAngka('Konsumen non LOT', $nonLot),
-            $this->barisAngka('Stok berjalan', $nilai('stok_berjalan')),
+            $this->barisAngka('Total kavling', $p['total']),
+            $this->barisAngka('Akad', $p['akad'], $p['total'] > 0 ? '('.round($p['akad'] / $p['total'] * 100).'%)' : ''),
+            $this->barisAngka('Dibangun, blm akad', $p['dibangun'], "{$p['dibangun_terjual']} terjual · ".($p['dibangun'] - $p['dibangun_terjual']).' blm'),
+            $this->barisAngka('Belum dibangun', $p['belum'], "{$p['belum_terjual']} terjual · ".($p['belum'] - $p['belum_terjual']).' blm'),
+            $this->barisAngka('Konsumen aktif', $p['aktif']),
+            $this->barisAngka('Konsumen non LOT', $p['non_lot']),
+            $this->barisAngka('Stok berjalan', $p['stok']),
         ];
 
         return implode("\n", [
-            '<b>'.e($p->nama_proyek).'</b>',
+            '<b>'.e($d['proyek']).'</b>',
             '',
-            '<b>'.$this->labelHari($tanggal).'</b>   Penjualan <b>'.($harian['penjualan'][$p->id] ?? 0)
-                .'</b> · Akad <b>'.($harian['akad'][$p->id] ?? 0).'</b>',
+            '<b>'.$d['label_hari'].'</b>   Penjualan <b>'.$d['harian']['penjualan'].'</b> · Akad <b>'.$d['harian']['akad'].'</b>',
             '',
             '🏠 <b>PERSEDIAAN RUMAH</b>',
             '<pre>'.e(implode("\n", $baris)).'</pre>',
             '',
-            $this->tabelTarget('📈', 'PENJUALAN', $tanggal->year, $marketing['penjualanTargetBulan'][$p->id] ?? [], $marketing['penjualanRealBulan'][$p->id] ?? []),
+            $this->tabelTarget('📈', 'PENJUALAN', $d['tahun'], $d['penjualan']),
             '',
-            $this->tabelTarget('🔑', 'AKAD', $tanggal->year, $marketing['akadTargetBulan'][$p->id] ?? [], $marketing['akadRealBulan'][$p->id] ?? []),
+            $this->tabelTarget('🔑', 'AKAD', $d['tahun'], $d['akad']),
         ]);
     }
 
@@ -131,40 +170,38 @@ class LaporanHarianService
         return rtrim(str_pad($label, 19).str_pad((string) $angka, 5, ' ', STR_PAD_LEFT).($catatan !== '' ? '  '.$catatan : ''));
     }
 
+    /** @param  array{target: list<int>, real: list<int>}  $d */
+    private function ringkasTarget(array $d): string
+    {
+        $t = array_sum($d['target']);
+        $r = array_sum($d['real']);
+
+        return "{$r}/{$t}".($t > 0 ? ' ('.round($r / $t * 100).'%)' : '').' · '.$this->selisih($r - $t);
+    }
+
     /**
      * Target vs realisasi setahun, sama dengan Dashboard Direksi: ringkasan
      * terhadap target setahun, lalu per bulan dari bulan pertama yang berisi
      * angka sampai Desember.
      *
-     * @param  array<int, int>  $target
-     * @param  array<int, int>  $real
+     * @param  array{target: list<int>, real: list<int>}  $d
      */
-    private function tabelTarget(string $ikon, string $judul, int $tahun, array $target, array $real): string
+    private function tabelTarget(string $ikon, string $judul, int $tahun, array $d): string
     {
-        $t = fn (int $b) => (int) ($target[$b] ?? 0);
-        $r = fn (int $b) => (int) ($real[$b] ?? 0);
-
-        $jumlahTarget = array_sum(array_map($t, range(1, 12)));
-        $jumlahReal = array_sum(array_map($r, range(1, 12)));
-
-        $ringkas = "{$jumlahReal}/{$jumlahTarget}"
-            .($jumlahTarget > 0 ? ' ('.round($jumlahReal / $jumlahTarget * 100).'%)' : '')
-            .' · '.$this->selisih($jumlahReal - $jumlahTarget);
-
-        $mulai = collect(range(1, 12))->first(fn ($b) => $t($b) !== 0 || $r($b) !== 0);
+        $mulai = collect(range(0, 11))->first(fn ($i) => $d['target'][$i] !== 0 || $d['real'][$i] !== 0);
 
         if ($mulai === null) {
             return "{$ikon} <b>{$judul} {$tahun}</b>\n<i>Belum ada target maupun realisasi.</i>";
         }
 
         $baris = ['Bln  Target  Real   +/-'];
-        for ($b = $mulai; $b <= 12; $b++) {
-            $baris[] = self::NAMA_BULAN[$b].' '.str_pad((string) $t($b), 7, ' ', STR_PAD_LEFT)
-                .str_pad((string) $r($b), 6, ' ', STR_PAD_LEFT)
-                .mb_str_pad($this->selisih($r($b) - $t($b)), 6, ' ', STR_PAD_LEFT);
+        for ($i = $mulai; $i < 12; $i++) {
+            $baris[] = self::NAMA_BULAN[$i].' '.str_pad((string) $d['target'][$i], 7, ' ', STR_PAD_LEFT)
+                .str_pad((string) $d['real'][$i], 6, ' ', STR_PAD_LEFT)
+                .mb_str_pad($this->selisih($d['real'][$i] - $d['target'][$i]), 6, ' ', STR_PAD_LEFT);
         }
 
-        return "{$ikon} <b>{$judul} {$tahun}</b> · {$ringkas}\n<pre>".e(implode("\n", $baris)).'</pre>';
+        return "{$ikon} <b>{$judul} {$tahun}</b> · {$this->ringkasTarget($d)}\n<pre>".e(implode("\n", $baris)).'</pre>';
     }
 
     /** Selisih bertanda, dengan tanda minus tipografis seperti di dashboard. */
