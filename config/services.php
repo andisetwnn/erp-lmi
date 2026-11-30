@@ -54,4 +54,11 @@ return [
         'model' => env('GEMINI_MODEL', 'gemini-2.0-flash'),
     ],
 
+    'telegram' => [
+        // Token bot dari @BotFather. Laporan harian tidak dikirim selama kosong.
+        'token' => env('TELEGRAM_BOT_TOKEN'),
+        // Grup tujuan laporan harian; cari lewat `php artisan telegram:cari-chat`.
+        'laporan_chat_id' => env('TELEGRAM_LAPORAN_CHAT_ID'),
+    ],
+
 ];
