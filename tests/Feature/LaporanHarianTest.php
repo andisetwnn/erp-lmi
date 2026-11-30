@@ -162,6 +162,14 @@ it('menemukan id grup dari pesan yang masuk ke bot', function () {
         ->assertSuccessful();
 });
 
+it('menampilkan alasan bila Telegram menolak saat mencari grup', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Unauthorized'], 401)]);
+
+    $this->artisan('telegram:cari-chat')
+        ->expectsOutputToContain('Unauthorized')
+        ->assertFailed();
+});
+
 it('dijadwalkan tiap pagi pukul 07.00 dan diam selama bot belum diatur', function () {
     $acara = collect(app(Schedule::class)->events())
         ->first(fn ($e) => str_contains($e->command ?? '', 'laporan:harian'));

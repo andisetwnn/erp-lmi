@@ -42,6 +42,10 @@ class TelegramService
     {
         $respons = $this->panggil('getUpdates', []);
 
+        if (! ($respons['ok'] ?? false)) {
+            throw new RuntimeException('Telegram menolak permintaan: '.($respons['description'] ?? 'tanpa keterangan'));
+        }
+
         return collect($respons['result'] ?? [])
             ->map(fn (array $u) => $u['message']['chat'] ?? $u['my_chat_member']['chat'] ?? $u['channel_post']['chat'] ?? null)
             ->filter()
@@ -58,7 +62,8 @@ class TelegramService
     /** @return array<string, mixed> */
     private function panggil(string $metode, array $data): array
     {
-        $token = config('services.telegram.token');
+        // Dirapikan: .env yang disunting lewat File Manager bisa membawa spasi atau tanda kutip.
+        $token = trim((string) config('services.telegram.token'), " \t\r\n\"'");
 
         if (blank($token)) {
             throw new RuntimeException('TELEGRAM_BOT_TOKEN belum diisi di .env.');
