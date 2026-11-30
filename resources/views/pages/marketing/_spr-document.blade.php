@@ -250,18 +250,21 @@
                             </tr>
                             <tr>
                                 <td class="px-3 py-1.5 font-semibold text-zinc-800 dark:text-zinc-100">UM Sendiri</td>
-                                <td class="px-3 py-1.5">{!! $emptyDots !!}</td>
-                                <td class="px-3 py-1.5">{!! $emptyDots !!}</td>
+                                <td class="px-3 py-1.5">{!! $priceCell($spr->um_net, $isSubsidi, 'font-bold') !!}</td>
+                                <td class="px-3 py-1.5">{!! $priceCell($spr->um_net, ! $isSubsidi, 'font-bold') !!}</td>
                                 <td class="px-2 py-1.5 text-center"></td>
                             </tr>
                         </tbody>
                     </table>
 
-                    {{-- Diskon UM & UTJ (di luar tabel, sesuai form fisik) --}}
+                    {{-- Diskon UM & UTJ (di luar tabel, sesuai form fisik). Diskon UM sengaja
+                         dikosongkan dulu — nilai UM yang dibayar konsumen tampil di baris UM Sendiri. --}}
                     <div class="px-3 py-2 text-[11px]">
                         <div class="flex items-baseline gap-2">
                             <span class="w-40 shrink-0 font-semibold text-zinc-700 dark:text-zinc-200">Diskon UM</span>
-                            <span class="font-mono tabular-nums font-bold text-zinc-900 dark:text-white">: (Rp {{ $fmt($spr->um_net) }})</span>
+                            <span class="text-zinc-400">: (Rp.</span>
+                            <span class="w-40 border-b-2 border-dotted border-zinc-500"></span>
+                            <span class="text-zinc-400">)</span>
                         </div>
                     </div>
                     <div class="border-t border-zinc-300 px-3 py-2 text-[11px] dark:border-zinc-600">

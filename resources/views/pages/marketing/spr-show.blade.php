@@ -1079,7 +1079,7 @@ new #[Title('Detail SPR')] class extends Component
                                             </tr>
                                         @endif
                                         <tr class="bg-orange-50 dark:bg-orange-950/30">
-                                            <td class="px-3 py-1.5 font-bold text-orange-900 dark:text-orange-300">Diskon UM (UM Sendiri)</td>
+                                            <td class="px-3 py-1.5 font-bold text-orange-900 dark:text-orange-300">UM Sendiri</td>
                                             <td class="px-3 py-1.5 text-right font-mono tabular-nums font-extrabold text-orange-700 dark:text-orange-300">Rp {{ $fmt($spr->um_net) }}</td>
                                             <td class="px-2 py-1.5"></td>
                                         </tr>
