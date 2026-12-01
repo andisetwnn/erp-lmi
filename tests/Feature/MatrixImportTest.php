@@ -12,6 +12,7 @@ use Database\Seeders\TipeRumahSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as PenulisXlsx;
 
@@ -672,4 +673,62 @@ it('selalu memperbarui progres dan LOT di Data Rumah saat diunggah', function ()
 
     expect($rumah->progres_fisik)->toBe(94)
         ->and($rumah->lot)->toBe(2);
+});
+
+/** Ubah baris BUDI MATRIX di sheet MIKRO pada berkas tiruan. */
+function ubahBarisMatrix(string $berkas, array $isi): void
+{
+    $buku = IOFactory::load($berkas);
+    foreach ($isi as $kolom => $nilai) {
+        $buku->getSheetByName('MIKRO')->setCellValue($kolom.'10', $nilai);
+    }
+    (new PenulisXlsx($buku))->save($berkas);
+}
+
+function persenUmBudi(): float
+{
+    return (float) MatrixUnit::where('nama', 'BUDI MATRIX')->where('kategori', 'mikro')->value('persen_um');
+}
+
+it('menghitung % UM dari UM Masuk dibagi Total UM, bukan dari kolom T yang diketik tetap', function () {
+    // Di berkas asli (23 Nov 2026) puluhan baris kolom T-nya angka 4% yang diketik,
+    // bukan rumus =S/Q — apa pun pembayarannya tetap tampil 4%.
+    ubahBarisMatrix($this->berkas, ['Q' => 29_000_000, 'S' => 29_000_000, 'T' => 0.04]);
+
+    app(MatrixImportService::class)->impor($this->berkas, 'MATRIX.xlsx');
+
+    expect(persenUmBudi())->toBe(1.0);
+});
+
+it('membaca konsumen lebih bayar sebagai lebih dari 100%, bukan 1%', function () {
+    ubahBarisMatrix($this->berkas, ['Q' => 15_000_000, 'S' => 15_500_000, 'T' => '=S10/Q10']);
+
+    app(MatrixImportService::class)->impor($this->berkas, 'MATRIX.xlsx');
+
+    expect(persenUmBudi())->toBe(1.0333);
+});
+
+it('memakai angka kolom T apa adanya kalau Total UM kosong', function (mixed $kolomT, float $hasil) {
+    ubahBarisMatrix($this->berkas, ['Q' => 0, 'S' => 2_000_000, 'T' => $kolomT]);
+
+    app(MatrixImportService::class)->impor($this->berkas, 'MATRIX.xlsx');
+
+    expect(persenUmBudi())->toBe($hasil);
+})->with([
+    'pecahan' => [1, 1.0],
+    'pecahan lebih bayar' => [1.25, 1.25],
+    'teks persen' => ['73%', 0.73],
+]);
+
+it('menghitung ulang % UM unggahan lama lewat migration', function () {
+    app(MatrixImportService::class)->impor($this->berkas, 'MATRIX.xlsx');
+    MatrixUnit::query()->update(['persen_um' => 0.04]);
+    MatrixUnit::where('nama', 'BUDI MATRIX')->update(['total_um' => 15_000_000, 'akumulasi_um' => 15_500_000]);
+    MatrixUnit::where('nama', 'SITI TUNAI')->update(['total_um' => 0, 'akumulasi_um' => 2_000_000]);
+
+    (require database_path('migrations/2026_12_01_160106_hitung_ulang_persen_um_matrix_unit.php'))->up();
+
+    expect(persenUmBudi())->toBe(1.0333)
+        // Tanpa Total UM tidak ada yang bisa dibagi — angka lamanya dibiarkan.
+        ->and((float) MatrixUnit::where('nama', 'SITI TUNAI')->where('kategori', 'mikro')->value('persen_um'))->toBe(0.04);
 });

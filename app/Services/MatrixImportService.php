@@ -405,6 +405,12 @@ class MatrixImportService
 
         $baris['nama'] = $baris['nama'] ?? '';
 
+        // Kolom % UM di berkasnya tidak selalu rumus =S/Q — ada yang diketik tetap (mis. 4%),
+        // jadi dihitung sendiri. Angka berkas hanya dipakai kalau Total UM kosong.
+        if (array_key_exists('persen_um', $baris) && (float) $baris['total_um'] > 0) {
+            $baris['persen_um'] = round(min((float) $baris['akumulasi_um'] / (float) $baris['total_um'], 999.9999), 4);
+        }
+
         foreach ($gagal as $field => $isi) {
             $this->tidakTerbaca[] = [
                 'sheet' => $sheet->getTitle(),
@@ -517,7 +523,11 @@ class MatrixImportService
         return round($angka <= 1.0 ? $angka * 100 : $angka, 3);
     }
 
-    /** Kolom % pembayaran disimpan sebagai pecahan (1 = lunas). */
+    /**
+     * Kolom % pembayaran disimpan sebagai pecahan (1 = lunas). Sel angka di berkas
+     * sudah berupa pecahan — termasuk yang lebih dari 1 saat konsumen lebih bayar —
+     * jadi hanya teks seperti "73%" atau "73" yang perlu dibagi 100.
+     */
     private function kePecahan(mixed $v): ?float
     {
         $angka = $this->angkaPersen($v);
@@ -526,7 +536,11 @@ class MatrixImportService
             return null;
         }
 
-        return round($angka > 1.0 ? $angka / 100 : $angka, 4);
+        if (is_int($v) || is_float($v)) {
+            return round($angka, 4);
+        }
+
+        return round(str_contains($v, '%') || $angka > 1.0 ? $angka / 100 : $angka, 4);
     }
 
     private function angkaPersen(mixed $v): ?float
