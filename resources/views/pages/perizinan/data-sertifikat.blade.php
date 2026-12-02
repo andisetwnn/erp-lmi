@@ -24,7 +24,7 @@ use Livewire\WithPagination;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Perizinan — Data Legal: satu tabel untuk semua unit proyek.
+ * Perizinan — Data Sertifikat: satu tabel dokumen legal untuk semua unit proyek.
  *
  * Enam tahap dokumen per unit mengikuti Excel tim legal (2 Des 2026):
  * PBG → Sertifikat → NOP PBB → Akad & PPJB → AJB → Balik Nama. Tanggal akad
@@ -32,7 +32,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  * pindah ke unit berikutnya — supaya setumpuk dokumen bisa dicatat berurutan.
  * Pengajuan ke BPN dan penyerahan ke bank (alur lama) tidak dipakai.
  */
-new #[Title('Data Legal')] class extends Component
+new #[Title('Data Sertifikat')] class extends Component
 {
     use Sortable, WithFileUploads, WithPagination;
 
@@ -181,7 +181,7 @@ new #[Title('Data Legal')] class extends Component
         }
 
         $this->simpanIsian($rumah, $isi);
-        $pesan = "Data legal {$rumah->kode_unit} tersimpan.";
+        $pesan = "Data sertifikat {$rumah->kode_unit} tersimpan.";
 
         if ($this->pbgSeBlok && filled($isi['pbg_nomor'])) {
             $sasaran = Rumah::where('proyek_id', $rumah->proyek_id)->where('blok', $rumah->blok)->where('id', '!=', $rumah->id)
@@ -315,7 +315,7 @@ new #[Title('Data Legal')] class extends Component
     }
 
     /**
-     * Simpan isian satu unit. Baris data legal dibuat bila belum ada.
+     * Simpan isian satu unit. Baris sertifikat dibuat bila belum ada.
      *
      * @param  array<string, mixed>  $isi
      */
@@ -501,7 +501,7 @@ new #[Title('Data Legal')] class extends Component
             <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-teal-500 to-teal-700 text-white shadow-sm">
                 <flux:icon.document-check class="size-6" />
             </div>
-            <flux:heading size="xl" class="whitespace-nowrap">{{ __('Data Legal') }}</flux:heading>
+            <flux:heading size="xl" class="whitespace-nowrap">{{ __('Data Sertifikat') }}</flux:heading>
             @if ($proyekId)
                 <flux:button wire:click="unduhExcel" icon="arrow-down-tray" size="sm" class="ms-auto">
                     {{ __('Unduh Excel') }}
@@ -511,7 +511,7 @@ new #[Title('Data Legal')] class extends Component
 
         @if (! $proyekId)
             <div class="rounded-lg border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
-                Pilih proyek dulu di picker "Proyek Aktif" pada sidebar kiri untuk menampilkan data legal.
+                Pilih proyek dulu di picker "Proyek Aktif" pada sidebar kiri untuk menampilkan data sertifikat.
             </div>
         @else
             @php
@@ -627,7 +627,7 @@ new #[Title('Data Legal')] class extends Component
                                     $spr = $r->sprAktif;
                                     $luasTanah = (float) ($r->tipeRumah?->luas_tanah ?? 0);
                                 @endphp
-                                <tr wire:key="u-{{ $r->id }}" wire:click="bukaDetail({{ $r->id }})" title="Buka data legal {{ $r->kode_unit }}"
+                                <tr wire:key="u-{{ $r->id }}" wire:click="bukaDetail({{ $r->id }})" title="Buka data sertifikat {{ $r->kode_unit }}"
                                     class="group cursor-pointer align-top hover:bg-teal-50 dark:hover:bg-teal-950">
                                     <td class="{{ $bekuUnit }} {{ $latarBeku }} whitespace-nowrap px-3 py-2 font-mono font-semibold">
                                         {{ $r->kode_unit }}
@@ -697,7 +697,7 @@ new #[Title('Data Legal')] class extends Component
                 @endphp
                 <form wire:submit="simpanDetail" class="space-y-5">
                     <div>
-                        <flux:heading size="lg">Data legal {{ $du?->kode_unit }}</flux:heading>
+                        <flux:heading size="lg">Data sertifikat {{ $du?->kode_unit }}</flux:heading>
                         <flux:subheading>{{ $dspr?->prospectCustomer?->nama_lengkap ?? 'Belum ada konsumen' }}</flux:subheading>
                     </div>
 

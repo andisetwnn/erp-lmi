@@ -115,7 +115,7 @@ new #[Title('Monitoring')] class extends Component
         'sertifikat.ke_bank' => ['Sertifikat Diserahkan ke Bank', 'building-library', 'violet', 'legal'],
         'sertifikat.bast_dibatalkan' => ['Serah Terima Bank Dibatalkan', 'arrow-uturn-left', 'rose', 'legal'],
         // Keuangan — biaya tambahan
-        'legal.diimpor' => ['Data Legal Diimpor', 'arrow-down-tray', 'teal', 'legal'],
+        'legal.diimpor' => ['Data Sertifikat Diimpor', 'arrow-down-tray', 'teal', 'legal'],
         'biaya_tambahan.dibayar' => ['Biaya Tambahan Dibayar', 'currency-dollar', 'purple', 'keuangan'],
         'biaya_tambahan.dikoreksi' => ['Biaya Tambahan Dikoreksi', 'pencil-square', 'amber', 'keuangan'],
         'biaya_tambahan.dihapus' => ['Biaya Tambahan Dihapus', 'trash', 'rose', 'keuangan'],
@@ -200,7 +200,7 @@ new #[Title('Monitoring')] class extends Component
         'sertifikat.bast_dibatalkan' => 'Penyerahan ke bank dibatalkan — sertifikatnya kembali berstatus Terbit.',
         'biaya_tambahan.dibayar' => 'Pembayaran biaya tambahan unit dicatat dengan nomor kuitansinya.',
         'biaya_tambahan.dikoreksi' => 'Pembayaran biaya tambahan yang sudah dicatat dikoreksi; isi lama dan barunya tersimpan.',
-        'legal.diimpor' => 'Data legal per unit (PBG, sertifikat, NOP, PPJB, AJB, balik nama) diimpor sekaligus dari Excel tim legal.',
+        'legal.diimpor' => 'Data sertifikat per unit (PBG, sertifikat, NOP, PPJB, AJB, balik nama) diimpor sekaligus dari Excel tim legal.',
         'biaya_tambahan.dihapus' => 'Pembayaran biaya tambahan yang salah catat dihapus.',
         'biaya_tambahan.direfund' => 'Biaya tambahan SPR yang batal dikembalikan ke konsumen.',
         'pemberkasan.bank' => 'Admin KPR memilih atau mengganti bank KPR konsumen.',

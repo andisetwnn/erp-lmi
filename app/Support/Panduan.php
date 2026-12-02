@@ -73,7 +73,7 @@ final class Panduan
             'wajib' => ['project-manager'],
             'versi' => '2026-11-12',
         ],
-        // Perizinan dikeluarkan sejak 2 Des 2026: alurnya berganti jadi Data Legal per unit,
+        // Perizinan dikeluarkan sejak 2 Des 2026: alurnya berganti jadi Data Sertifikat per unit,
         // sedangkan resources/panduan/perizinan.pdf masih menjelaskan alur lama. Pasang lagi
         // setelah PDF-nya dicetak ulang.
         'teknik' => [

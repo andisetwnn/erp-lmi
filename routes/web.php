@@ -127,7 +127,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('user-akses', 'pages::master.user')->name('user-akses.index');
     });
 
-    // PERIZINAN — Data Legal (Admin Legal): satu tabel dokumen legal per unit,
+    // PERIZINAN — Data Sertifikat (Admin Legal): satu tabel dokumen legal per unit,
     // dari PBG sampai balik nama. Alur tiga langkah lama (pengajuan → input →
     // serah bank) beserta halaman arsipnya (pages::perizinan.sertifikat)
     // disembunyikan — tidak ditautkan dari mana pun, tapi berkasnya tetap ada.

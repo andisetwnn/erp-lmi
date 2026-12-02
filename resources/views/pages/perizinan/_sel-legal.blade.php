@@ -1,4 +1,4 @@
-{{-- Satu sel tampilan Data Legal. Dipakai dari data-sertifikat dengan $k (kolom) dan $tambahan (kelas sel). --}}
+{{-- Satu sel tampilan Data Sertifikat. Dipakai dari data-sertifikat dengan $k (kolom) dan $tambahan (kelas sel). --}}
 @php
     $jenisSel = $isianInfo[$k][1];
     $nilai = $s?->getAttribute($k);

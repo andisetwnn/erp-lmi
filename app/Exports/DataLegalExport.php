@@ -14,7 +14,7 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
- * Data Legal per unit dalam format Excel tim legal ("DATA PERUM …"): judul di
+ * Data Sertifikat per unit dalam format Excel tim legal ("DATA PERUM …"): judul di
  * baris 1, judul kolom bertingkat di baris 2–3, nama perusahaan di baris 4, data
  * mulai baris 5 — supaya Admin Legal mengirim berkas yang sama seperti sebelum
  * memakai ERP. Nama konsumen, tanggal akad, dan bank diisi untuk unit yang sudah

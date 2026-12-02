@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Data legal satu unit rumah: PBG, sertifikat, NOP PBB, PPJB, AJB, balik nama.
+ * Data sertifikat & dokumen legal satu unit rumah: PBG, sertifikat, NOP PBB, PPJB, AJB, balik nama.
  *
  * Barisnya terbentuk saat isian pertama. Statusnya dihitung dari isian, bukan
  * disimpan — lihat catatan di migration-nya.

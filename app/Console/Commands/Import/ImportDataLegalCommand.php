@@ -15,7 +15,7 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as TanggalExcel;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
- * Impor Excel data legal tim legal ("DATA PERUM ...") ke Data Legal per unit.
+ * Impor Excel data legal tim legal ("DATA PERUM ...") ke Data Sertifikat per unit.
  *
  * Dicocokkan per nomor unit; unit yang belum ada di master ERP dilewati dan
  * dilaporkan. Isian yang sudah terisi di ERP tidak ditimpa — kalau beda,

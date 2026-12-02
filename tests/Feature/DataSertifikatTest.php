@@ -19,7 +19,7 @@ use Spatie\Activitylog\Models\Activity;
 uses(RefreshDatabase::class);
 
 /**
- * Data Legal sebagai satu tabel untuk semua unit (26 Nov 2026, kolomnya mengikuti
+ * Data Sertifikat sebagai satu tabel untuk semua unit (26 Nov 2026, kolomnya mengikuti
  * Excel tim legal 2 Des 2026): tanpa pengajuan dan tanpa penyerahan ke bank, isi
  * langsung di sel, Enter pindah ke unit berikutnya, dan PBG se-blok.
  */
@@ -95,7 +95,7 @@ it('membuka jendela isian lebih dulu saat baris diklik, tanpa mengubah data', fu
     halamanDs()
         ->call('bukaDetail', $a->id)
         ->assertSet('detailRumahId', $a->id)
-        ->assertSee('Data legal FA-09');
+        ->assertSee('Data sertifikat FA-09');
 
     expect(Sertifikat::where('rumah_id', $a->id)->exists())->toBeFalse();
 });

@@ -272,7 +272,7 @@
                                         :expanded="request()->routeIs('perizinan.*')">
                         <flux:sidebar.item icon="clipboard-document-check" :href="route('perizinan.sertifikat.index')"
                                            :current="request()->routeIs('perizinan.sertifikat.*')" wire:navigate>
-                            {{ __('Data Legal') }}
+                            {{ __('Data Sertifikat') }}
                         </flux:sidebar.item>
                     </flux:sidebar.group>
                 @endcanany
