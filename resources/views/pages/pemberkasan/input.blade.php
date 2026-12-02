@@ -89,22 +89,12 @@ new #[Title('Input Pemberkasan')] class extends Component
 
     public ?string $existingFileName = null;
 
-    // Isi cepat langsung di sel tabel (tanggal satu-satunya isian: BM, WCR, LPA, atau bank)
-    public ?int $inlineSprId = null;
-
-    public ?string $inlineField = null;
-
-    public ?string $inlineValue = null;
-
     /**
      * Peringatan urutan tanggal yang menahan penyimpanan sampai dikonfirmasi.
      *
      * @var list<string>
      */
     public array $peringatanUrutan = [];
-
-    /** Kolom tabel per field yang bisa diisi langsung di sel. */
-    private const KOLOM_CEPAT = ['bank' => 'bank_kode', 'bm' => 'bm_tanggal', 'wcr' => 'wcr_tanggal', 'lpa' => 'lpa_tanggal'];
 
     private const LABEL_FIELD = ['bank' => 'Bank', 'bm' => 'Berkas Lengkap', 'wcr' => 'Wawancara', 'sp3k' => 'SP3K', 'lpa' => 'LPA'];
 
@@ -143,7 +133,6 @@ new #[Title('Input Pemberkasan')] class extends Component
 
         $this->tab = $tab;
         $this->filterStatus = '';
-        $this->batalInline();
         $this->resetPage();
     }
 
@@ -166,7 +155,7 @@ new #[Title('Input Pemberkasan')] class extends Component
             $this->resetPage();
         }
         // Tanggal diganti: peringatan untuk tanggal sebelumnya tidak berlaku lagi.
-        if (str_starts_with($property, 'val_') || $property === 'inlineValue') {
+        if (str_starts_with($property, 'val_')) {
             $this->peringatanUrutan = [];
         }
         // Auto-fill sp3k_expired = sp3k_tanggal + 90 hari kalau belum di-set
@@ -198,7 +187,6 @@ new #[Title('Input Pemberkasan')] class extends Component
             return;
         }
 
-        $this->batalInline();
         $this->peringatanUrutan = [];
         $this->editSprId = $spr->id;
         $this->editPemberkasanId = $p?->id;
@@ -296,74 +284,6 @@ new #[Title('Input Pemberkasan')] class extends Component
 
         Flux::modal('edit-field')->close();
         $this->resetFieldState();
-    }
-
-    /** Buka isian tanggal (atau bank) langsung di sel tabel. */
-    public function mulaiInline(int $sprId, string $field): void
-    {
-        abort_unless(Auth::user()?->can('pemberkasan.kelola'), 403);
-
-        if (! array_key_exists($field, self::KOLOM_CEPAT)) {
-            return;
-        }
-
-        $p = SprPemberkasan::where('spr_id', $sprId)->first();
-
-        if ($field === 'lpa' && ! BankKpr::wajibLpa($p?->bank_kode)) {
-            Flux::toast(variant: 'warning', text: 'LPA hanya wajib untuk Bank BTN (CBN / BSY). Pilih bank BTN dulu.');
-
-            return;
-        }
-
-        $this->batalInline();
-        $this->inlineSprId = $sprId;
-        $this->inlineField = $field;
-        $nilai = $p?->getAttribute(self::KOLOM_CEPAT[$field]);
-        $this->inlineValue = $nilai instanceof \DateTimeInterface ? $nilai->format('Y-m-d') : $nilai;
-    }
-
-    public function simpanInline(bool $abaikanUrutan = false): void
-    {
-        abort_unless(Auth::user()?->can('pemberkasan.kelola'), 403);
-
-        $kolom = self::KOLOM_CEPAT[$this->inlineField] ?? null;
-
-        if (! $this->inlineSprId || ! $kolom) {
-            return;
-        }
-
-        $this->validate(
-            ['inlineValue' => $this->inlineField === 'bank' ? ['required', 'exists:bank_kpr,kode'] : ['required', 'date']],
-            [],
-            ['inlineValue' => strtolower(self::LABEL_FIELD[$this->inlineField])],
-        );
-
-        $spr = Spr::findOrFail($this->inlineSprId);
-        $data = [$kolom => $this->inlineValue];
-
-        $this->peringatanUrutan = $abaikanUrutan ? [] : $this->cekUrutan($spr, $data);
-        if ($this->peringatanUrutan !== []) {
-            return;
-        }
-
-        $this->simpanData($spr, $this->inlineField, $data);
-        $this->batalInline();
-    }
-
-    public function batalInline(): void
-    {
-        $this->reset(['inlineSprId', 'inlineField', 'inlineValue', 'peringatanUrutan']);
-        $this->resetErrorBag('inlineValue');
-    }
-
-    /** Dari isian cepat ke jendela lengkap (unggah berkas, catatan wawancara). */
-    public function bukaDetailInline(): void
-    {
-        [$sprId, $field] = [$this->inlineSprId, $this->inlineField];
-
-        if ($sprId && $field) {
-            $this->openField($sprId, $field);
-        }
     }
 
     /** Simpan perubahan satu tahap beserta jejaknya di Monitoring. */
@@ -691,6 +611,43 @@ new #[Title('Input Pemberkasan')] class extends Component
             <x-tombol-panduan modul="pemberkasan" class="self-center" />
         </div>
 
+        @if ($selectedProyekId)
+            {{-- RINGKASAN TAHAP — kartu sama lebar di paling atas (di HP digeser ke samping);
+                 klik untuk menyaring, klik lagi untuk melepas. --}}
+            @php
+                $warnaAngka = [
+                    'zinc' => 'text-zinc-800 dark:text-zinc-200',
+                    'sky' => 'text-sky-700 dark:text-sky-400',
+                    'blue' => 'text-blue-700 dark:text-blue-400',
+                    'emerald' => 'text-emerald-700 dark:text-emerald-400',
+                    'amber' => 'text-amber-700 dark:text-amber-400',
+                    'rose' => 'text-rose-700 dark:text-rose-400',
+                    'violet' => 'text-violet-700 dark:text-violet-400',
+                ];
+            @endphp
+            <div class="-mx-4 mb-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-9">
+                @foreach ($this::RINGKASAN as $kode => [$judul, $keterangan, $warna])
+                    @php
+                        $aktif = $filterStatus === $kode;
+                        $jumlah = $ringkasan[$kode] ?? 0;
+                    @endphp
+                    <button type="button" wire:click="pakaiTahap('{{ $kode }}')"
+                            @class([
+                                'flex w-36 shrink-0 snap-start flex-col rounded-xl border bg-white p-4 text-left transition sm:w-auto xl:p-3 dark:bg-zinc-900',
+                                'border-zinc-900 ring-1 ring-zinc-900 dark:border-white dark:ring-white' => $aktif,
+                                'border-zinc-200 hover:border-zinc-400 dark:border-zinc-700 dark:hover:border-zinc-500' => ! $aktif,
+                            ])>
+                        <span class="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{{ $judul }}</span>
+                        <span class="text-[11px] text-zinc-500">{{ $keterangan }}</span>
+                        <span @class([
+                            'mt-auto pt-3 font-mono text-2xl font-bold tabular-nums',
+                            $warnaAngka[$warna] => $jumlah > 0,
+                            'text-zinc-300 dark:text-zinc-600' => $jumlah === 0,
+                        ])>{{ $jumlah }}</span>
+                    </button>
+                @endforeach
+            </div>
+        @endif
         {{-- FILTER --}}
         <div class="mb-4 space-y-3 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
             {{-- Row 1: Search + Reset + Per Page --}}
@@ -755,37 +712,6 @@ new #[Title('Input Pemberkasan')] class extends Component
                             ])>
                         {{ $label }}
                         <span @class(['ml-1 font-mono tabular-nums', 'opacity-70' => $tab === $kode, 'text-zinc-400' => $tab !== $kode])>{{ $jumlahTab[$kode] }}</span>
-                    </button>
-                @endforeach
-            </div>
-
-            {{-- RINGKASAN TAHAP — klik untuk menyaring, klik lagi untuk melepas --}}
-            @php
-                $warnaAngka = [
-                    'zinc' => 'text-zinc-700 dark:text-zinc-300',
-                    'sky' => 'text-sky-700 dark:text-sky-400',
-                    'blue' => 'text-blue-700 dark:text-blue-400',
-                    'emerald' => 'text-emerald-700 dark:text-emerald-400',
-                    'amber' => 'text-amber-700 dark:text-amber-400',
-                    'rose' => 'text-rose-700 dark:text-rose-400',
-                    'violet' => 'text-violet-700 dark:text-violet-400',
-                ];
-            @endphp
-            <div class="mb-4 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-                @foreach ($this::RINGKASAN as $kode => [$judul, $keterangan, $warna])
-                    @continue(($ringkasan[$kode] ?? 0) === 0 && $filterStatus !== $kode)
-                    @php $aktif = $filterStatus === $kode; @endphp
-                    <button type="button" wire:click="pakaiTahap('{{ $kode }}')"
-                            @class([
-                                'flex shrink-0 items-baseline gap-2 whitespace-nowrap rounded-lg border bg-white px-3 py-2 text-left transition dark:bg-zinc-900',
-                                'border-zinc-900 ring-1 ring-zinc-900 dark:border-white dark:ring-white' => $aktif,
-                                'border-zinc-200 hover:border-zinc-400 dark:border-zinc-700' => ! $aktif,
-                            ])>
-                        <span class="font-mono text-lg font-bold tabular-nums {{ $warnaAngka[$warna] }}">{{ $ringkasan[$kode] ?? 0 }}</span>
-                        <span class="leading-tight">
-                            <span class="block text-xs font-semibold text-zinc-800 dark:text-zinc-200">{{ $judul }}</span>
-                            <span class="block text-[10px] text-zinc-500">{{ $keterangan }}</span>
-                        </span>
                     </button>
                 @endforeach
             </div>
@@ -871,8 +797,6 @@ new #[Title('Input Pemberkasan')] class extends Component
                                         $umPersen > 0 => 'text-amber-700 dark:text-amber-400',
                                         default => 'text-zinc-400',
                                     };
-                                    // Sel yang sedang diisi langsung (tanpa jendela).
-                                    $sedang = fn (string $f) => $inlineSprId === $s->id && $inlineField === $f;
                                     // Tahap sesudahnya sudah jalan tapi tanggal berkas lengkap tidak pernah dicatat.
                                     $bmTakTercatat = ! $p?->bm_tanggal && ($p?->wcr_tanggal || $p?->sp3k_tanggal || $s->status === 'akad');
                                     $mundur = fn ($awal, $akhir) => $awal && $akhir && $akhir->lt($awal);
@@ -916,18 +840,14 @@ new #[Title('Input Pemberkasan')] class extends Component
                                     </td>
 
                                     {{-- Bank (editable) — awal grup KPR --}}
-                                    <td @class(['whitespace-nowrap border-l border-zinc-200 px-3 py-2 dark:border-zinc-700', $editableCell => $canEdit && ! $sedang('bank')])
-                                        @if ($canEdit && ! $sedang('bank')) wire:click="mulaiInline({{ $s->id }}, 'bank')" title="Klik untuk pilih bank" @endif>
-                                        @if ($sedang('bank'))
-                                            <x-pemberkasan.isi-cepat jenis="bank" :peringatan="$peringatanUrutan" />
+                                    <td @class(['whitespace-nowrap border-l border-zinc-200 px-3 py-2 dark:border-zinc-700', $editableCell => $canEdit])
+                                        @if ($canEdit) wire:click="openField({{ $s->id }}, 'bank')" title="Klik untuk pilih bank" @endif>
+                                        @if ($p?->bank_kode)
+                                            <span class="font-mono text-zinc-700 dark:text-zinc-300">{{ $p->bank_kode }}</span>
                                         @else
-                                            @if ($p?->bank_kode)
-                                                <span class="font-mono text-zinc-700 dark:text-zinc-300">{{ $p->bank_kode }}</span>
-                                            @else
-                                                <span class="text-zinc-400">—</span>
-                                            @endif
-                                            @if ($canEdit) {!! $editPencil !!} @endif
+                                            <span class="text-zinc-400">—</span>
                                         @endif
+                                        @if ($canEdit) {!! $editPencil !!} @endif
                                     </td>
 
                                     {{-- Pengajuan KPR (spr.nilai_kpr) --}}
@@ -941,11 +861,9 @@ new #[Title('Input Pemberkasan')] class extends Component
                                     </td>
 
                                     {{-- Berkas Lengkap (editable) — awal grup Tahapan Pemberkasan --}}
-                                    <td @class(['whitespace-nowrap border-l border-zinc-200 px-3 py-2 dark:border-zinc-700', $editableCell => $canEdit && ! $sedang('bm')])
-                                        @if ($canEdit && ! $sedang('bm')) wire:click="mulaiInline({{ $s->id }}, 'bm')" title="Klik untuk isi tanggal berkas lengkap" @endif>
-                                        @if ($sedang('bm'))
-                                            <x-pemberkasan.isi-cepat detail="Unggah berkas lengkap" :peringatan="$peringatanUrutan" />
-                                        @elseif (! $p?->bm_tanggal)
+                                    <td @class(['whitespace-nowrap border-l border-zinc-200 px-3 py-2 dark:border-zinc-700', $editableCell => $canEdit])
+                                        @if ($canEdit) wire:click="openField({{ $s->id }}, 'bm')" title="Klik untuk isi berkas lengkap" @endif>
+                                        @if (! $p?->bm_tanggal)
                                             @if ($bmTakTercatat)
                                                 <span class="italic text-zinc-400" title="Tahap sesudahnya sudah jalan, tapi tanggal berkas lengkap belum dicatat">tidak tercatat</span>
                                             @else
@@ -964,11 +882,9 @@ new #[Title('Input Pemberkasan')] class extends Component
                                     </td>
 
                                     {{-- WCR (editable) --}}
-                                    <td @class(['whitespace-nowrap px-3 py-2', $editableCell => $canEdit && ! $sedang('wcr')])
-                                        @if ($canEdit && ! $sedang('wcr')) wire:click="mulaiInline({{ $s->id }}, 'wcr')" title="Klik untuk isi tanggal wawancara" @endif>
-                                        @if ($sedang('wcr'))
-                                            <x-pemberkasan.isi-cepat detail="Tambah catatan wawancara" :peringatan="$peringatanUrutan" />
-                                        @elseif ($p?->wcr_tanggal)
+                                    <td @class(['whitespace-nowrap px-3 py-2', $editableCell => $canEdit])
+                                        @if ($canEdit) wire:click="openField({{ $s->id }}, 'wcr')" title="Klik untuk isi wawancara" @endif>
+                                        @if ($p?->wcr_tanggal)
                                             <div>
                                                 {{ $p->wcr_tanggal->format('d/m/y') }}
                                                 @if ($wcrJanggal) <span title="Lebih awal dari tanggal berkas lengkap">{!! $ikonJanggal !!}</span> @endif
@@ -1015,11 +931,9 @@ new #[Title('Input Pemberkasan')] class extends Component
                                     </td>
 
                                     {{-- LPA — cuma untuk CBN (editable) --}}
-                                    <td @class(['whitespace-nowrap px-3 py-2', $editableCell => $canEdit && BankKpr::wajibLpa($p?->bank_kode) && ! $sedang('lpa')])
-                                        @if ($canEdit && BankKpr::wajibLpa($p?->bank_kode) && ! $sedang('lpa')) wire:click="mulaiInline({{ $s->id }}, 'lpa')" title="Klik untuk isi tanggal LPA" @endif>
-                                        @if ($sedang('lpa'))
-                                            <x-pemberkasan.isi-cepat :peringatan="$peringatanUrutan" />
-                                        @elseif (BankKpr::wajibLpa($p?->bank_kode))
+                                    <td @class(['whitespace-nowrap px-3 py-2', $editableCell => $canEdit && BankKpr::wajibLpa($p?->bank_kode)])
+                                        @if ($canEdit && BankKpr::wajibLpa($p?->bank_kode)) wire:click="openField({{ $s->id }}, 'lpa')" title="Klik untuk isi tanggal LPA" @endif>
+                                        @if (BankKpr::wajibLpa($p?->bank_kode))
                                             @if ($p->lpa_tanggal)
                                                 {{ $p->lpa_tanggal->format('d/m/y') }}
                                             @else

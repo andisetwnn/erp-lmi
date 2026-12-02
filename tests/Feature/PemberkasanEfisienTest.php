@@ -103,15 +103,17 @@ it('tidak menghitung belum berkas bila tahap sesudahnya sudah jalan', function (
     halamanPemberkasan()->assertSee('tidak tercatat');
 });
 
-it('mengisi tanggal langsung di sel tanpa membuka jendela', function () {
+it('membuka jendela isian untuk sel yang diklik saja', function () {
     $spr = sprPemberkasan('EC', '01');
 
+    // Keputusan 2 Des 2026: tidak ada isian langsung di sel, supaya tidak terisi karena salah klik.
     halamanPemberkasan()
-        ->call('mulaiInline', $spr->id, 'bm')
-        ->set('inlineValue', '2026-10-05')
-        ->call('simpanInline')
+        ->call('openField', $spr->id, 'bm')
+        ->assertSet('editingField', 'bm')
+        ->set('val_bm_tanggal', '2026-10-05')
+        ->call('simpanField')
         ->assertHasNoErrors()
-        ->assertSet('inlineSprId', null);
+        ->assertSet('editingField', null);
 
     expect(SprPemberkasan::where('spr_id', $spr->id)->value('bm_tanggal')->toDateString())->toBe('2026-10-05');
 });
@@ -120,14 +122,14 @@ it('menahan tanggal yang urutannya terbalik sampai dikonfirmasi', function () {
     $spr = sprPemberkasan('ED', '01', 'approved', ['bm_tanggal' => '2026-10-10']);
 
     $halaman = halamanPemberkasan()
-        ->call('mulaiInline', $spr->id, 'wcr')
-        ->set('inlineValue', '2026-10-01')
-        ->call('simpanInline');
+        ->call('openField', $spr->id, 'wcr')
+        ->set('val_wcr_tanggal', '2026-10-01')
+        ->call('simpanField');
 
     expect($halaman->get('peringatanUrutan'))->toHaveCount(1)
         ->and(SprPemberkasan::where('spr_id', $spr->id)->value('wcr_tanggal'))->toBeNull();
 
-    $halaman->call('simpanInline', true);
+    $halaman->call('simpanField', true);
 
     expect(SprPemberkasan::where('spr_id', $spr->id)->value('wcr_tanggal')->toDateString())->toBe('2026-10-01');
 });
