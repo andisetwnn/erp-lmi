@@ -284,6 +284,10 @@
                                            :current="request()->routeIs('matrix.monitoring-akad')" wire:navigate>
                             {{ __('Laporan') }}
                         </flux:sidebar.item>
+                        <flux:sidebar.item icon="circle-stack" :href="route('matrix.sistem')"
+                                           :current="request()->routeIs('matrix.sistem')" wire:navigate>
+                            {{ __('Sistem') }}
+                        </flux:sidebar.item>
                         @can('matrix.kelola')
                             <flux:sidebar.item icon="arrow-up-tray" :href="route('matrix.upload')"
                                                :current="request()->routeIs('matrix.upload')" wire:navigate>

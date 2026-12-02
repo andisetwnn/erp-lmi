@@ -1,0 +1,408 @@
+<?php
+
+use App\Livewire\Concerns\Sortable;
+use App\Exports\MatrixSistemExport;
+use App\Models\Master\Proyek;
+use App\Models\Matrix\MatrixImport;
+use App\Models\Matrix\MatrixUnit;
+use App\Services\MatrixSistemService;
+use App\Support\ProyekAktif;
+use Illuminate\Support\Collection;
+use Livewire\Attributes\On;
+use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
+/**
+ * Matrix Sistem — laporan Monitoring Akad yang disusun dari data ERP, bukan
+ * dari berkas Excel Admin KPR. Dibuat terpisah dulu (2 Des 2026) supaya bisa
+ * dibandingkan dengan laporan Matrix unggahan sebelum menggantikannya.
+ */
+new #[Title('Matrix Sistem')] class extends Component {
+    use Sortable;
+
+    #[Url(as: 'proyek')]
+    public ?int $proyekId = null;
+
+    /** mikro | makro | non-lot | akad */
+    #[Url(as: 'tab')]
+    public string $tab = 'mikro';
+
+    #[Url(as: 'q')]
+    public string $search = '';
+
+    #[Url(as: 'status')]
+    public string $seksi = '';
+
+    #[Url(as: 'min')]
+    public string $progMin = '';
+
+    #[Url(as: 'max')]
+    public string $progMax = '';
+
+    #[Url(as: 'blok')]
+    public string $blok = '';
+
+    #[Url(as: 'tipe')]
+    public string $tipe = '';
+
+    /** Rentang progres bawaan tiap tab — sama dengan laporan Matrix unggahan. */
+    public const BAWAAN_PERSEN = [
+        'mikro' => ['80', '100'],
+        'makro' => ['0', '70'],
+        'non-lot' => ['', ''],
+        'akad' => ['', ''],
+    ];
+
+    /** Kolom yang boleh diurutkan; nilai `sort` di alamat halaman di luar daftar ini diabaikan. */
+    private const KOLOM_URUT = [
+        'nama', 'unit', 'seksi', 'progres', 'sales', 'tipe', 'lot', 'subcon', 'tanggal',
+        'total_harga_jual', 'total_um', 'akumulasi_um', 'persen_um', 'sisa_um',
+        'bm', 'wcr', 'sp3k', 'exp_sp3k', 'lpa', 'rencana_akad',
+    ];
+
+    /** @var Collection<int, MatrixUnit>|null */
+    private ?Collection $semua = null;
+
+    public function mount(): void
+    {
+        $this->proyekId = ProyekAktif::sinkron($this->proyekId);
+
+        if ($this->progMin === '' && $this->progMax === '') {
+            $this->pasangBawaanPersen();
+        }
+    }
+
+    #[On('active-proyek-changed')]
+    public function syncProyek(int $proyekId): void
+    {
+        $this->proyekId = $proyekId;
+        $this->reset('seksi', 'blok', 'tipe');
+    }
+
+    public function pilihTab(string $tab): void
+    {
+        if (! array_key_exists($tab, self::BAWAAN_PERSEN)) {
+            return;
+        }
+
+        $this->tab = $tab;
+        $this->reset('seksi', 'blok', 'tipe');
+        $this->pasangBawaanPersen();
+    }
+
+    private function pasangBawaanPersen(): void
+    {
+        [$this->progMin, $this->progMax] = self::BAWAAN_PERSEN[$this->tab] ?? ['', ''];
+    }
+
+    public function bersihkan(): void
+    {
+        $this->reset('search', 'seksi', 'progMin', 'progMax', 'blok', 'tipe');
+    }
+
+    public function pakaiSeksi(string $seksi): void
+    {
+        $this->seksi = $this->seksi === $seksi ? '' : $seksi;
+    }
+
+    /** Seluruh sheet sekaligus (Mikro, Makro A/B, Non Lot, Sudah Akad), seperti berkas Matrix Admin KPR. */
+    public function unduhExcel(): mixed
+    {
+        $export = new MatrixSistemExport(Proyek::findOrFail($this->proyekId));
+        $buku = $export->spreadsheet();
+
+        return response()->streamDownload(
+            fn () => (new Xlsx($buku))->save('php://output'),
+            $export->namaBerkas(),
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        );
+    }
+
+    /** @return list<string> */
+    public function kategoriDipakai(): array
+    {
+        return match ($this->tab) {
+            'non-lot' => ['non_lot'],
+            'akad' => ['akad'],
+            default => ['mikro', 'makro_a', 'makro_b'],
+        };
+    }
+
+    public function judul(): string
+    {
+        return match ($this->tab) {
+            'makro' => __('Laporan Makro'),
+            'non-lot' => __('Laporan Non Lot'),
+            'akad' => __('Laporan Akad'),
+            default => __('Laporan Mikro'),
+        };
+    }
+
+    public function keterangan(): string
+    {
+        if ($this->tab === 'non-lot') {
+            return __('Rekap unit yang belum masuk pengajuan LOT');
+        }
+
+        if ($this->tab === 'akad') {
+            return __('Rekap unit yang akadnya sudah selesai');
+        }
+
+        return match (true) {
+            $this->progMin !== '' && $this->progMax !== '' => __('Rekap unit progres :min–:maks%', [
+                'min' => $this->progMin, 'maks' => $this->progMax,
+            ]),
+            $this->progMin !== '' => __('Rekap unit progres ≥ :min%', ['min' => $this->progMin]),
+            $this->progMax !== '' => __('Rekap unit progres ≤ :maks%', ['maks' => $this->progMax]),
+            default => __('Rekap seluruh unit, tanpa batas progres'),
+        };
+    }
+
+    public function pakaiFilterPersen(): bool
+    {
+        return ! in_array($this->tab, ['non-lot', 'akad'], true);
+    }
+
+    public function adaFilter(): bool
+    {
+        return $this->search !== '' || $this->seksi !== '' || $this->progMin !== ''
+            || $this->progMax !== '' || $this->blok !== '' || $this->tipe !== '';
+    }
+
+    /** @return Collection<int, MatrixUnit> */
+    private function semua(): Collection
+    {
+        return $this->semua ??= $this->proyekId
+            ? app(MatrixSistemService::class)->unit($this->proyekId)
+            : collect();
+    }
+
+    /** Semua saringan kecuali tahap — angka di kartu tetap menunjukkan sebarannya. */
+    private function tanpaTahap(): Collection
+    {
+        $min = $this->progMin === '' ? 0.0 : (float) $this->progMin;
+        $maks = $this->progMax === '' ? 100.0 : (float) $this->progMax;
+        $saringPersen = $this->pakaiFilterPersen() && ($this->progMin !== '' || $this->progMax !== '');
+        $cari = mb_strtolower(trim($this->search));
+
+        return $this->semua()
+            ->whereIn('kategori', $this->kategoriDipakai())
+            ->when($this->blok !== '', fn ($c) => $c->where('blok', $this->blok))
+            ->when($this->tipe !== '', fn ($c) => $c->where('tipe', $this->tipe))
+            ->when($saringPersen, fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->progres !== null
+                ? (float) $u->progres >= $min && (float) $u->progres <= $maks
+                // Unit tanpa angka progres dinilai dari kisaran sheet-nya, seperti laporan unggahan.
+                : in_array($u->kategori, MatrixUnit::kategoriDalamRentang($min, $maks), true)))
+            ->when($cari !== '', fn ($c) => $c->filter(fn (MatrixUnit $u) => str_contains(mb_strtolower(implode(' ', [
+                $u->nama, $u->kode_unit, $u->sales, $u->tipe, $u->subcon,
+            ])), $cari)));
+    }
+
+    private function urutkan(Collection $unit): Collection
+    {
+        if (! in_array($this->sortBy, self::KOLOM_URUT, true)) {
+            return $unit->sortBy('urutan')->values();
+        }
+
+        $kunci = match ($this->sortBy) {
+            'unit' => fn (MatrixUnit $u) => [$u->blok, (int) $u->nomor_unit],
+            'seksi' => fn (MatrixUnit $u) => array_search($u->seksi, MatrixSistemService::URUTAN_TAHAP, true),
+            default => fn (MatrixUnit $u) => $u->getAttribute($this->sortBy) instanceof DateTimeInterface
+                ? $u->getAttribute($this->sortBy)->format('Y-m-d')
+                : $u->getAttribute($this->sortBy),
+        };
+
+        return $unit->sortBy($kunci, SORT_REGULAR, $this->sortDir === 'desc')->values();
+    }
+
+    public function with(): array
+    {
+        $tanpaTahap = $this->tanpaTahap();
+        $dariKategori = $this->semua()->whereIn('kategori', $this->kategoriDipakai());
+
+        return [
+            'unit' => $this->urutkan($tanpaTahap->when($this->seksi !== '', fn ($c) => $c->where('seksi', $this->seksi))),
+            'jumlahTahap' => $tanpaTahap->countBy('seksi'),
+            'totalSemua' => $tanpaTahap->count(),
+            'daftarBlok' => $dariKategori->pluck('blok')->filter()->unique()->sort()->values()->all(),
+            'daftarTipe' => $dariKategori->pluck('tipe')->filter()->unique()->sort()->values()->all(),
+            'unggahanMatrix' => MatrixImport::terakhir(),
+        ];
+    }
+}; ?>
+
+<section class="w-full">
+    <div class="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8">
+
+        {{-- ===== HEADER ===== --}}
+        <div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-zinc-500">{{ __('Matrix Sistem') }}</p>
+                <flux:heading size="xl" class="mt-1">{{ $this->judul() }}</flux:heading>
+                <flux:subheading>{{ $this->keterangan() }}</flux:subheading>
+            </div>
+
+            <div class="flex flex-col gap-2 text-xs text-zinc-500 sm:items-end sm:text-right">
+                @if ($proyekId)
+                    <flux:button wire:click="unduhExcel" icon="arrow-down-tray" size="sm">{{ __('Unduh Excel') }}</flux:button>
+                @endif
+                <div>
+                <div class="font-semibold text-zinc-700 dark:text-zinc-300">{{ __('Data langsung dari sistem') }}</div>
+                <div>{{ __('Per') }} {{ now()->translatedFormat('d M Y, H:i') }}</div>
+                @if ($unggahanMatrix)
+                    {{-- Progres, LOT, dan subcon unit masih diperbarui dari unggahan Matrix. --}}
+                    <div class="mt-1 text-zinc-400">
+                        {{ __('Progres, LOT & subcon dari unggahan Matrix') }}
+                        {{ $unggahanMatrix->created_at->translatedFormat('d M Y') }}
+                    </div>
+                @endif
+                </div>
+            </div>
+        </div>
+
+        {{-- ===== TAB ===== --}}
+        <div class="mb-5 inline-flex rounded-full border border-zinc-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+            @foreach (['mikro' => __('Mikro'), 'makro' => __('Makro'), 'non-lot' => __('Non Lot'), 'akad' => __('Akad')] as $kode => $label)
+                <button type="button" wire:click="pilihTab('{{ $kode }}')"
+                        @class([
+                            'whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition-colors sm:px-6',
+                            'bg-violet-700 text-white shadow-sm' => $tab === $kode,
+                            'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white' => $tab !== $kode,
+                        ])>
+                    {{ $label }}
+                </button>
+            @endforeach
+        </div>
+
+        @if (! $proyekId)
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
+                {{ __('Pilih proyek dulu di picker "Proyek Aktif" pada sidebar kiri.') }}
+            </div>
+        @else
+            {{-- ===== KARTU TAHAP (klik untuk menyaring) ===== --}}
+            @php
+                $warnaKartu = [
+                    'SUDAH AKAD' => 'text-violet-600 dark:text-violet-400',
+                    'TERBIT SP3K' => 'text-emerald-700 dark:text-emerald-400',
+                    'BERKAS BELUM LENGKAP' => 'text-amber-600 dark:text-amber-400',
+                    'BL BELUM WAWANCARA' => 'text-amber-600 dark:text-amber-400',
+                    'PROSES BANK' => 'text-blue-600 dark:text-blue-400',
+                    'STOK' => 'text-zinc-700 dark:text-zinc-300',
+                    'CASH' => 'text-emerald-700 dark:text-emerald-400',
+                ];
+                // Semua status selalu tampil supaya kartunya tidak berganti-ganti antartab.
+                $tahapTampil = collect(MatrixSistemService::URUTAN_TAHAP)
+                    ->filter(fn ($s) => $tab === 'akad' ? $s === 'SUDAH AKAD' : $s !== 'SUDAH AKAD')
+                    ->values();
+            @endphp
+
+            {{-- Tujuh kartu (Jumlah + enam status) satu baris di layar lebar; tab Akad cukup dua. --}}
+            <div @class(['mb-4 grid grid-cols-2 gap-2.5', 'sm:grid-cols-4 xl:grid-cols-7' => $tab !== 'akad', 'sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]' => $tab === 'akad'])>
+                <button type="button" wire:click="$set('seksi', '')"
+                        @class([
+                            'rounded-2xl border bg-white p-4 text-left transition-all dark:bg-zinc-900',
+                            'border-violet-500 ring-2 ring-violet-500/30' => $seksi === '',
+                            'border-zinc-200 hover:border-violet-300 dark:border-zinc-700' => $seksi !== '',
+                        ])>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{{ __('Jumlah') }}</span>
+                        @if ($seksi === '')
+                            <flux:icon.check-circle class="size-4 text-violet-600" />
+                        @endif
+                    </div>
+                    <div class="mt-1 font-mono text-3xl font-bold tabular-nums text-zinc-900 dark:text-white">
+                        {{ number_format($totalSemua, 0, ',', '.') }}
+                    </div>
+                    <div class="mt-0.5 text-[10px] text-zinc-500">
+                        {{ $seksi === '' ? __('semua status') : __('klik untuk semua') }}
+                    </div>
+                </button>
+
+                @foreach ($tahapTampil as $namaTahap)
+                    @php $aktif = $seksi === $namaTahap; @endphp
+                    <button type="button" wire:click="pakaiSeksi('{{ $namaTahap }}')"
+                            @class([
+                                'rounded-2xl border bg-white p-3.5 text-left transition-all dark:bg-zinc-900',
+                                'border-violet-500 ring-2 ring-violet-500/30' => $aktif,
+                                'border-zinc-200 hover:border-violet-300 dark:border-zinc-700' => ! $aktif,
+                            ])>
+                        <div class="flex items-start justify-between gap-1.5">
+                            <span class="text-[10px] font-bold uppercase leading-tight tracking-wider text-zinc-500">{{ $namaTahap }}</span>
+                            @if ($aktif)
+                                <flux:icon.check-circle class="size-4 shrink-0 text-violet-600" />
+                            @endif
+                        </div>
+                        <div class="mt-1 font-mono text-2xl font-bold tabular-nums {{ $warnaKartu[$namaTahap] ?? 'text-zinc-700' }}">
+                            {{ number_format($jumlahTahap[$namaTahap] ?? 0, 0, ',', '.') }}
+                        </div>
+                    </button>
+                @endforeach
+            </div>
+
+            {{-- ===== FILTER ===== --}}
+            <div class="mb-4 flex flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div class="flex-1">
+                        <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass"
+                                    :placeholder="__('Cari konsumen, unit, marketing…')" />
+                    </div>
+                    @if ($this->adaFilter())
+                        <flux:button variant="subtle" icon="x-mark" wire:click="bersihkan">{{ __('Bersihkan') }}</flux:button>
+                    @endif
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                    @if ($this->pakaiFilterPersen())
+                        <flux:input type="number" min="0" max="100" wire:model.live.debounce.500ms="progMin"
+                                    :label="__('Prog min %')" placeholder="0" />
+                        <flux:input type="number" min="0" max="100" wire:model.live.debounce.500ms="progMax"
+                                    :label="__('Prog maks %')" placeholder="100" />
+                    @endif
+
+                    <flux:select wire:model.live="blok" :label="__('Blok')">
+                        <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
+                        @foreach ($daftarBlok as $b)
+                            <flux:select.option :value="$b">{{ $b }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    <flux:select wire:model.live="tipe" :label="__('Tipe')">
+                        <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
+                        @foreach ($daftarTipe as $t)
+                            <flux:select.option :value="$t">{{ $t }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    <flux:select wire:model.live="seksi" :label="__('Status')">
+                        <flux:select.option value="">{{ __('Semua status') }}</flux:select.option>
+                        @foreach ($tahapTampil as $s)
+                            <flux:select.option :value="$s">{{ $s }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
+
+                @if ($this->pakaiFilterPersen())
+                    <p class="text-[11px] text-zinc-500">
+                        {{ __('Bawaan') }} <b>{{ __('Mikro') }} 80–100%</b> ·
+                        <b>{{ __('Makro') }} 0–70%</b>. {{ __('Kosongkan = semua unit.') }}
+                    </p>
+                @endif
+            </div>
+
+            {{-- ===== DETAIL UNIT ===== --}}
+            <div class="mb-3">
+                <h2 class="text-base font-bold text-zinc-900 dark:text-white">{{ __('Detail Unit') }}</h2>
+                <p class="text-xs text-zinc-500">
+                    {{ number_format($unit->count(), 0, ',', '.') }} {{ __('unit ditampilkan') }}
+                    @if ($unit->count() !== $totalSemua)
+                        {{ __('dari') }} {{ number_format($totalSemua, 0, ',', '.') }}
+                    @endif
+                </p>
+            </div>
+
+            <x-matrix-tabel :unit="$unit" :non-lot="$tab === 'non-lot'" :sort-by="$sortBy" :sort-dir="$sortDir" />
+        @endif
+    </div>
+</section>

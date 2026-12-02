@@ -246,6 +246,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         });
         Route::middleware('permission:matrix.lihat|matrix.kelola')->group(function () {
             Route::livewire('monitoring-akad', 'pages::matrix.monitoring-akad')->name('monitoring-akad');
+            Route::livewire('sistem', 'pages::matrix.sistem')->name('sistem');
         });
     });
 

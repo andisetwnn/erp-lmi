@@ -21,6 +21,12 @@
         'TOLAK BANK' => 'red',
         'BATAL' => 'red',
         'STOCK' => 'zinc',
+        // Status versi Matrix dari Sistem.
+        'TERBIT SP3K' => 'green',
+        'BERKAS BELUM LENGKAP' => 'amber',
+        'BL BELUM WAWANCARA' => 'amber',
+        'PROSES BANK' => 'blue',
+        'STOK' => 'zinc',
     ];
 
     $th = 'whitespace-nowrap px-2 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-zinc-500';

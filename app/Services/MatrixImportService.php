@@ -46,7 +46,7 @@ class MatrixImportService
         ['nama' => ['SUDAH AKAD', 'AKAD'], 'kategori' => 'akad', 'header' => 5, 'kolom' => self::KOLOM_BERLOT],
     ];
 
-    private const KOLOM_BERLOT = [
+    public const KOLOM_BERLOT = [
         'nama' => 'B', 'blok' => 'C', 'nomor_unit' => 'D', 'sales' => 'E', 'tanggal' => 'F',
         'luas_bangunan' => 'G', 'luas_tanah' => 'H', 'tipe' => 'I', 'lot' => 'J', 'subcon' => 'K',
         'progres' => 'L', 'ajb_notaris' => 'M', 'total_harga_jual' => 'N', 'kpr' => 'O',
@@ -59,7 +59,7 @@ class MatrixImportService
         'sikumbang' => 'AL', 'ktp' => 'AM', 'keterangan' => 'AN',
     ];
 
-    private const KOLOM_NON_LOT = [
+    public const KOLOM_NON_LOT = [
         'nama' => 'B', 'blok' => 'C', 'nomor_unit' => 'D', 'sales' => 'E', 'tanggal' => 'F',
         'luas_bangunan' => 'G', 'luas_tanah' => 'H', 'tipe' => 'I', 'lot' => 'J',
         'progres' => 'K', 'ajb_notaris' => 'L', 'total_harga_jual' => 'M', 'kpr' => 'N',
