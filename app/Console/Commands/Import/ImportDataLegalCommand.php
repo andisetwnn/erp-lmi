@@ -65,7 +65,7 @@ class ImportDataLegalCommand extends Command
             }
         }
 
-        $rumah = Rumah::with(['tipeRumah:id,luas_tanah', 'sertifikat', 'sprAktif.prospectCustomer:id,nama_lengkap'])
+        $rumah = Rumah::with(['sertifikat', 'sprAktif.prospectCustomer:id,nama_lengkap'])
             ->where('proyek_id', $proyek->id)->get()
             ->keyBy(fn (Rumah $r) => strtoupper($r->blok).'-'.(int) $r->nomor_unit);
 
@@ -81,7 +81,6 @@ class ImportDataLegalCommand extends Command
         $bentrok = [];
         $namaBeda = [];
         $akadBeda = [];
-        $luasBeda = [];
 
         DB::beginTransaction();
 
@@ -127,13 +126,7 @@ class ImportDataLegalCommand extends Command
                 }
             }
 
-            // Pembanding saja — luas tanah, nama, dan tanggal akad tetap ikut ERP.
-            $luasTipe = (float) $unit->tipeRumah?->luas_tanah;
-
-            if ((new Sertifikat(['luas_sertifikat' => $baris['luas_sertifikat'], 'luas_sertifikat_2' => $baris['luas_sertifikat_2']]))->luasBeda($luasTipe)) {
-                $luasBeda[] = "{$unit->kode_unit}: sertifikat ".$baris['luas_sertifikat'].($baris['luas_sertifikat_2'] !== null ? ' + '.$baris['luas_sertifikat_2'] : '')." m² — master {$luasTipe} m²";
-            }
-
+            // Pembanding saja — nama dan tanggal akad tetap ikut ERP; luas tanah ikut master.
             $namaExcel = $this->teks($sheet, 'B', $r);
             $namaErp = $unit->sprAktif?->prospectCustomer?->nama_lengkap;
 
@@ -163,7 +156,6 @@ class ImportDataLegalCommand extends Command
 
         $this->daftar('Unit di Excel yang belum ada di master ERP (dilewati)', $tanpaMaster);
         $this->daftar('Isian ERP yang beda dengan Excel (tidak ditimpa)', $bentrok);
-        $this->daftar('Luas sertifikat beda dengan master tipe rumah', $luasBeda);
         $this->daftar('Nama konsumen beda (ERP tetap)', $namaBeda);
         $this->daftar('Tanggal akad beda (ERP tetap)', $akadBeda);
 
@@ -204,8 +196,8 @@ class ImportDataLegalCommand extends Command
             'nib' => $this->teks($sheet, 'E', $r),
             'luas_sertifikat' => $this->angka($sheet, 'F', $r),
             'nib_2' => $this->teks($sheet, 'G', $r),
-            // Bidang kedua kadang dua bidang sekaligus: NIB "A+B" dan luas "28+32" (disimpan jumlahnya).
-            'luas_sertifikat_2' => $this->angka($sheet, 'H', $r),
+            // Bidang kedua kadang dua bidang sekaligus: NIB "A+B" dan luas "28+32" — disimpan apa adanya.
+            'luas_sertifikat_2' => $this->teks($sheet, 'H', $r),
             'nop_pbb' => $this->teks($sheet, 'K', $r),
             'ppjb_nomor' => $this->teks($sheet, 'N', $r),
             'ppat' => $this->teks($sheet, 'R', $r),
@@ -235,9 +227,7 @@ class ImportDataLegalCommand extends Command
     {
         $v = $this->nilai($sheet->getCell($kolom.$r));
 
-        if (is_string($v) && preg_match('/^\s*\d+([.,]\d+)?(\s*\+\s*\d+([.,]\d+)?)+\s*$/', $v)) {
-            $v = array_sum(array_map(fn ($bagian) => (float) str_replace(',', '.', trim($bagian)), explode('+', $v)));
-        } elseif (is_string($v)) {
+        if (is_string($v)) {
             $v = str_replace(',', '.', trim($v));
         }
 

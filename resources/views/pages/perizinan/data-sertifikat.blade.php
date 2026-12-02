@@ -1,7 +1,9 @@
 <?php
 
+use App\Exports\DataLegalExport;
 use App\Livewire\Concerns\Sortable;
 use App\Models\Master\ProspectCustomer;
+use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
 use App\Models\Master\Sertifikat;
 use App\Models\Master\Spr;
@@ -19,6 +21,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * Perizinan — Data Legal: satu tabel untuk semua unit proyek.
@@ -65,7 +68,7 @@ new #[Title('Data Legal')] class extends Component
         'nib' => ['NIB', 'teks', 40],
         'luas_sertifikat' => ['Luas di sertifikat', 'angka', null],
         'nib_2' => ['NIB bidang kedua', 'teks', 80],
-        'luas_sertifikat_2' => ['Luas bidang kedua di sertifikat', 'angka', null],
+        'luas_sertifikat_2' => ['Luas bidang kedua di sertifikat', 'teks', 40],
         'nomor_sertifikat' => ['No. Sertifikat', 'teks', 60],
         'hgb_induk' => ['HGB Induk', 'teks', 60],
         'tanggal_terbit' => ['Tanggal terbit', 'tanggal', null],
@@ -87,7 +90,6 @@ new #[Title('Data Legal')] class extends Component
         'akad_belum_ajb' => ['Sudah akad', 'belum AJB', 'amber'],
         'ajb_belum_balik_nama' => ['Sudah AJB', 'belum balik nama', 'amber'],
         'balik_nama' => ['Sudah balik nama', 'atas nama konsumen', 'emerald'],
-        'luas_beda' => ['Luas beda', 'sertifikat vs master', 'violet'],
     ];
 
     public function mount(): void
@@ -208,6 +210,21 @@ new #[Title('Data Legal')] class extends Component
         abort_unless($s->file_path && Storage::disk('private')->exists($s->file_path), 404);
 
         return Storage::disk('private')->download($s->file_path, $s->file_original_name ?? 'sertifikat.pdf');
+    }
+
+    /** Excel dengan susunan yang sama seperti berkas "DATA PERUM …" kiriman tim legal. */
+    public function unduhExcel(): mixed
+    {
+        abort_unless($this->bolehLihat(), 403);
+
+        $export = new DataLegalExport(Proyek::findOrFail($this->proyekId));
+        $buku = $export->spreadsheet();
+
+        return response()->streamDownload(
+            fn () => (new Xlsx($buku))->save('php://output'),
+            $export->namaBerkas(),
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        );
     }
 
     // ───────────────────────── Aturan & penyimpanan ─────────────────────────
@@ -418,11 +435,6 @@ new #[Title('Data Legal')] class extends Component
             'akad_belum_ajb' => $q->whereDoesntHave('sertifikat', $ajb)->whereHas('sprAktif', $akad),
             'ajb_belum_balik_nama' => $q->whereHas('sertifikat', fn ($s) => $ajb($s)->whereNull('balik_nama_tanggal')),
             'balik_nama' => $q->whereHas('sertifikat', fn ($s) => $s->whereNotNull('balik_nama_tanggal')),
-            'luas_beda' => $q->whereHas('sertifikat', fn ($s) => $s->whereNotNull('luas_sertifikat')
-                // Sama dengan Sertifikat::luasBeda(): cocok kalau bidang pertama saja, atau dua bidang dijumlah, pas dengan tipe.
-                ->whereRaw('luas_sertifikat <> (select luas_tanah from tipe_rumah where tipe_rumah.id = rumah.tipe_rumah_id)')
-                ->where(fn ($x) => $x->whereNull('luas_sertifikat_2')
-                    ->orWhereRaw('luas_sertifikat + luas_sertifikat_2 <> (select luas_tanah from tipe_rumah where tipe_rumah.id = rumah.tipe_rumah_id)'))),
             default => $q,
         };
     }
@@ -489,7 +501,12 @@ new #[Title('Data Legal')] class extends Component
             <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-teal-500 to-teal-700 text-white shadow-sm">
                 <flux:icon.document-check class="size-6" />
             </div>
-            <flux:heading size="xl">{{ __('Data Legal') }}</flux:heading>
+            <flux:heading size="xl" class="whitespace-nowrap">{{ __('Data Legal') }}</flux:heading>
+            @if ($proyekId)
+                <flux:button wire:click="unduhExcel" icon="arrow-down-tray" size="sm" class="ms-auto">
+                    {{ __('Unduh Excel') }}
+                </flux:button>
+            @endif
         </div>
 
         @if (! $proyekId)
@@ -503,12 +520,11 @@ new #[Title('Data Legal')] class extends Component
                     'emerald' => 'text-emerald-700 dark:text-emerald-400',
                     'rose' => 'text-rose-700 dark:text-rose-400',
                     'amber' => 'text-amber-700 dark:text-amber-400',
-                    'violet' => 'text-violet-700 dark:text-violet-400',
                 ];
             @endphp
 
             {{-- RINGKASAN — kartu sama lebar (di HP digeser ke samping); klik untuk menyaring, klik lagi untuk melepas --}}
-            <div class="-mx-4 mb-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-7">
+            <div class="-mx-4 mb-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6">
                 @foreach ($this::RINGKASAN as $kode => [$judul, $keterangan, $warna])
                     @php
                         $aktif = $tahap === $kode;
@@ -610,7 +626,6 @@ new #[Title('Data Legal')] class extends Component
                                     $s = $r->sertifikat;
                                     $spr = $r->sprAktif;
                                     $luasTanah = (float) ($r->tipeRumah?->luas_tanah ?? 0);
-                                    $luasBeda = (bool) $s?->luasBeda($luasTanah);
                                 @endphp
                                 <tr wire:key="u-{{ $r->id }}" wire:click="bukaDetail({{ $r->id }})" title="Buka data legal {{ $r->kode_unit }}"
                                     class="group cursor-pointer align-top hover:bg-teal-50 dark:hover:bg-teal-950">

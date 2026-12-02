@@ -1,5 +1,6 @@
 <?php
 
+use App\Exports\DataLegalExport;
 use App\Models\Master\Booking;
 use App\Models\Master\ProspectCustomer;
 use App\Models\Master\Proyek;
@@ -79,9 +80,8 @@ it('menampilkan semua unit proyek tanpa perlu diajukan dulu', function () {
     halamanDs()
         ->assertSee('FA-01')
         ->assertSee('FA-02')
-        // Ketujuh kartu ringkasan selalu tampil supaya ukurannya tetap sama, walau isinya nol.
+        // Kartu ringkasan selalu tampil supaya ukurannya tetap sama, walau isinya nol.
         ->assertSee('Sudah balik nama')
-        ->assertSee('Luas beda')
         // Alur tiga langkah lama tidak lagi ditautkan, dan penyerahan ke bank belum dipakai.
         ->assertDontSee('Kelola Sertifikat')
         ->assertDontSee('Input Pengajuan Sertifikat')
@@ -269,21 +269,56 @@ it('mengingatkan AJB yang lebih awal dari akad', function () {
         ->and(Sertifikat::where('rumah_id', $a->id)->exists())->toBeFalse();
 });
 
-it('menganggap luas cocok bila bidang pertama atau jumlah dua bidang pas dengan tipe', function () {
-    $luasTipe = (float) $this->tipe->luas_tanah;
+it('menampilkan luas tanah dari master walau luas di sertifikat berbeda', function () {
+    $luasTipe = rtrim(rtrim(number_format((float) $this->tipe->luas_tanah, 2, ',', ''), '0'), ',');
     $a = unitDs('FO', '1');
-    $b = unitDs('FO', '2');
-    $c = unitDs('FO', '3');
-    // Tanah unit terbagi dua bidang: dijumlahkan.
-    Sertifikat::create(['rumah_id' => $a->id, 'nib' => 'A1', 'luas_sertifikat' => $luasTipe - 10, 'nib_2' => 'A2', 'luas_sertifikat_2' => 10]);
-    Sertifikat::create(['rumah_id' => $b->id, 'nib' => 'B1', 'luas_sertifikat' => $luasTipe + 28]);
-    // Sertifikat baru hasil gabungan; bidang kedua berisi bidang lamanya, tidak dijumlahkan.
-    Sertifikat::create(['rumah_id' => $c->id, 'nib' => 'C1', 'luas_sertifikat' => $luasTipe, 'nib_2' => 'C2+C3', 'luas_sertifikat_2' => $luasTipe]);
+    Sertifikat::create(['rumah_id' => $a->id, 'nib' => 'A1', 'luas_sertifikat' => 987]);
 
-    // Kolom luas memakai master tipe rumah; luas sertifikat hanya muncul kalau beda.
-    halamanDs()->call('pakaiTahap', 'luas_beda')
-        ->assertSee('FO-02')
-        ->assertSee('sert. '.rtrim(rtrim(number_format($luasTipe + 28, 2, ',', ''), '0'), ','))
-        ->assertDontSee('FO-01')
-        ->assertDontSee('FO-03');
+    // Keputusan 2 Des 2026: luas ikut master, tanpa kartu "Luas beda".
+    halamanDs()
+        ->assertSee($luasTipe)
+        ->assertDontSee('987')
+        ->assertDontSee('Luas beda');
+});
+
+it('mengunduh Excel dengan susunan seperti berkas tim legal', function () {
+    $a = unitDs('FP', '1');
+    unitDs('FP', '2');
+    $spr = konsumenDs($a, 'Budi Legal', 'akad', '2026-06-11');
+    $spr->pemberkasan()->create(['bank_kode' => 'BSN']);
+    Sertifikat::create([
+        'rumah_id' => $a->id, 'pbg_nomor' => 'SK-PBG-001', 'pbg_tanggal' => '2026-03-11',
+        'nib' => '10.10.000158520.0', 'luas_sertifikat' => 60, 'nib_2' => '10.10.000144432.0+10.10.000144454.0', 'luas_sertifikat_2' => '28+32',
+        'nop_pbb' => '32.03.220.001.011-0635',
+        'ppjb_nomor' => '33', 'ppat' => 'R ARS', 'ajb_nomor' => '589/2026', 'ajb_tanggal' => '2026-09-14',
+        'balik_nama_tanggal' => '2026-10-07', 'balik_nama_kode' => 'ED2/JB',
+    ]);
+
+    halamanDs()->call('unduhExcel')->assertFileDownloaded();
+
+    $sheet = (new DataLegalExport($this->proyek))->spreadsheet()->getActiveSheet();
+    $baris = collect(range(5, $sheet->getHighestRow()))->first(fn ($r) => $sheet->getCell('C'.$r)->getValue() === 'FP01');
+    $sel = fn (string $kolom) => $sheet->getCell($kolom.$baris)->getValue();
+
+    expect($sheet->getCell('B1')->getValue())->toStartWith('DATA PERUMAHAN')
+        ->and($sheet->getCell('E2')->getValue())->toBe('SHGB I')
+        ->and($sheet->getMergeCells())->toHaveKey('S2:T2')
+        ->and($sel('B'))->toBe('BUDI LEGAL')
+        ->and($sel('E'))->toBe('10.10.000158520.0')
+        ->and($sel('H'))->toBe('28+32')
+        ->and($sel('I'))->toBe('SK-PBG-001')
+        ->and($sel('J'))->toBe('11-03-2026')
+        ->and($sel('L'))->toBe('11-06-2026')
+        ->and($sel('M'))->not->toBeNull()
+        ->and($sel('N'))->toBe('33')
+        ->and($sel('O'))->toBe('11-06-2026')
+        ->and($sel('P'))->toBe('589/2026')
+        ->and($sel('Q'))->toBe('14-09-2026')
+        ->and($sel('S'))->toBe('10.10.000158520.0')
+        ->and($sel('T'))->toBe('ED2/JB/07-10-2026');
+
+    // Unit tanpa akad: nama dan kolom akad dibiarkan kosong, seperti berkas aslinya.
+    $baris = collect(range(5, $sheet->getHighestRow()))->first(fn ($r) => $sheet->getCell('C'.$r)->getValue() === 'FP02');
+    expect($sheet->getCell('B'.$baris)->getValue())->toBeNull()
+        ->and($sheet->getCell('L'.$baris)->getValue())->toBeNull();
 });

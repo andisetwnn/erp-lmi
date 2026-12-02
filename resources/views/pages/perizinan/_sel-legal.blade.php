@@ -7,14 +7,9 @@
     @if ($jenisSel === 'tanggal')
         <span @class(['whitespace-nowrap tabular-nums', 'text-zinc-400' => ! $nilai])>{{ $tglPendek($nilai) ?? '—' }}</span>
     @elseif ($k === 'luas_sertifikat')
-        {{-- Luas tanah diambil dari master tipe rumah; luas di sertifikat hanya muncul kalau berbeda. --}}
+        {{-- Luas tanah mengikuti master tipe rumah. --}}
         @if ($luasTanah > 0)
-            <span @class(['font-mono tabular-nums', 'font-semibold text-violet-700 dark:text-violet-400' => $luasBeda])>{{ $luasTeks($luasTanah) }}</span>
-            @if ($luasBeda)
-                <span class="block whitespace-nowrap font-mono text-[10px] tabular-nums text-violet-700 dark:text-violet-400" title="Luas di sertifikat beda dengan master">
-                    sert. {{ $luasTeks($nilai) }}{{ $s->luas_sertifikat_2 !== null ? ' + '.$luasTeks($s->luas_sertifikat_2) : '' }}
-                </span>
-            @endif
+            <span class="font-mono tabular-nums">{{ $luasTeks($luasTanah) }}</span>
         @elseif ($nilai !== null)
             <span class="font-mono tabular-nums">{{ $luasTeks($nilai) }}</span>
         @else

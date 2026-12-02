@@ -36,7 +36,7 @@ beforeEach(function () {
         ['C' => 'LG02', 'D' => '30/60', 'E' => '10.10.000999999.0', 'F' => 60, 'I' => 'SK-PBG-320111-11032026-001', 'J' => '11-03-2026'],
         // Bidang lama sebelum digabung: dua NIB, luas ditulis "28+32". "…" berarti kosong.
         ['C' => 'LG03', 'D' => '30/60', 'E' => '10.10.000158520.0', 'F' => 60, 'G' => '10.10.000144432.0+10.10.000144454.0', 'H' => '28+32', 'K' => '…'],
-        // Luas sertifikat 1 m² kurang dari tipe di master.
+        // Luas ditulis berjumlah "10+11"; disimpan jumlahnya.
         ['C' => 'LG04', 'D' => '30/60', 'E' => '10.10.000144500.0', 'F' => 38, 'G' => '10.10.000172377.0', 'H' => '10+11'],
         // Belum ada di master ERP.
         ['C' => 'LG09', 'D' => '30/60', 'I' => 'SK-PBG-320111-11032026-001'],
@@ -90,8 +90,6 @@ it('mengimpor enam tahap dokumen per nomor unit', function () {
     $this->artisan('import:data-legal', ['berkas' => $this->berkas, '--proyek' => $this->proyek->id])
         ->expectsOutputToContain('Unit di Excel yang belum ada di master ERP (dilewati): 1')
         ->expectsOutputToContain('LG09')
-        ->expectsOutputToContain('Luas sertifikat beda dengan master tipe rumah: 1')
-        ->expectsOutputToContain('LG-04: sertifikat 38 + 21 m²')
         ->assertSuccessful();
 
     $s = legalUnit('1');
@@ -101,7 +99,7 @@ it('mengimpor enam tahap dokumen per nomor unit', function () {
         ->and($s->nib)->toBe('10.10.000172345.0')
         ->and((float) $s->luas_sertifikat)->toBe(10.0)
         ->and($s->nib_2)->toBe('10.10.000172296.0')
-        ->and((float) $s->luas_sertifikat_2)->toBe(50.0)
+        ->and($s->luas_sertifikat_2)->toBe('50')
         ->and($s->nop_pbb)->toBe('32.03.220.001.011-0840')
         ->and($s->ppjb_nomor)->toBe('33')
         ->and($s->ppat)->toBe('R ARS')
@@ -125,13 +123,13 @@ it('tidak menimpa isian ERP yang sudah ada dan melaporkan bedanya', function () 
         ->and((float) $s->luas_sertifikat)->toBe(60.0);
 });
 
-it('menyimpan bidang kedua yang ditulis dua NIB dan luas berjumlah', function () {
+it('menyimpan bidang kedua yang ditulis dua NIB dan dua luas apa adanya', function () {
     $this->artisan('import:data-legal', ['berkas' => $this->berkas, '--proyek' => $this->proyek->id])->assertSuccessful();
 
     $s = legalUnit('3');
 
     expect($s->nib_2)->toBe('10.10.000144432.0+10.10.000144454.0')
-        ->and((float) $s->luas_sertifikat_2)->toBe(60.0)
+        ->and($s->luas_sertifikat_2)->toBe('28+32')
         ->and($s->nop_pbb)->toBeNull();
 });
 

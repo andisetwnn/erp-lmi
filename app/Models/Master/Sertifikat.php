@@ -46,7 +46,6 @@ class Sertifikat extends Model
     protected $casts = [
         'luas_diajukan' => 'decimal:2',
         'luas_sertifikat' => 'decimal:2',
-        'luas_sertifikat_2' => 'decimal:2',
         'tanggal_terbit' => 'date',
         'pbg_tanggal' => 'date',
         'ajb_tanggal' => 'date',
@@ -93,25 +92,6 @@ class Sertifikat extends Model
     public function nomorTampil(): ?string
     {
         return $this->nomor_sertifikat ?: $this->nib;
-    }
-
-    /**
-     * Luas sertifikat tidak cocok dengan luas tanah tipe rumahnya.
-     *
-     * Bidang kedua di Excel legal punya dua arti: sisa tanah unit yang sama
-     * (dijumlahkan, mis. 10 + 50) atau bidang lama sebelum digabung jadi
-     * sertifikat baru (tidak dijumlahkan). Dianggap cocok kalau salah satunya pas.
-     */
-    public function luasBeda(float $luasTipe): bool
-    {
-        if ($this->luas_sertifikat === null || $luasTipe <= 0) {
-            return false;
-        }
-
-        $pas = fn (float $luas) => abs($luas - $luasTipe) < 0.001;
-
-        return ! $pas((float) $this->luas_sertifikat)
-            && ($this->luas_sertifikat_2 === null || ! $pas((float) $this->luas_sertifikat + (float) $this->luas_sertifikat_2));
     }
 
     public function sudahDiBank(): bool
