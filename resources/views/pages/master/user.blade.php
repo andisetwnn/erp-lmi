@@ -117,9 +117,9 @@ new #[Title('Pengguna Sistem')] class extends Component
         'matrix.lihat'              => 'Lihat Laporan Matrix',
         // Legal / Perizinan
         'legal.pengajuan.kelola'    => 'Ajukan Pecah Sertifikat',
-        'legal.sertifikat.kelola'   => 'Catat Data Sertifikat',
+        'legal.sertifikat.kelola'   => 'Catat Data Legal',
         'legal.serahterima.kelola'  => 'Serah Terima Sertifikat ke Bank',
-        'legal.lihat'               => 'Lihat Arsip Sertifikat',
+        'legal.lihat'               => 'Lihat Data Legal',
         // Teknik
         'teknik.rumah.lihat'        => 'Lihat Data Rumah Teknik',
         'teknik.rumah.update'       => 'Update Progres Fisik Rumah',
@@ -198,9 +198,9 @@ new #[Title('Pengguna Sistem')] class extends Component
         'matrix.lihat'              => 'Melihat Laporan Monitoring Akad hasil unggahan Matrix (Mikro, Makro, Non Lot, Akad).',
         // Legal / Perizinan
         'legal.pengajuan.kelola'    => 'Mengajukan pecah sertifikat induk — per kavling atau kolektif se-blok, beserta luas tanah yang diajukan.',
-        'legal.sertifikat.kelola'   => 'Mencatat sertifikat yang sudah terbit: nomor, NIB, HGB induk, luas hasil ukur, dan unggahan scannya.',
+        'legal.sertifikat.kelola'   => 'Mencatat dokumen legal per unit: PBG, sertifikat (NIB, luas), NOP PBB, nomor akta PPJB dan AJB, balik nama, serta unggahan scan sertifikat.',
         'legal.serahterima.kelola'  => 'Mencatat penyerahan fisik sertifikat ke bank beserta lampiran BAST-nya. Dipisah supaya bisa dipindah ke peran lain kalau nanti bukan Legal yang menyerahkan.',
-        'legal.lihat'               => 'View-only arsip sertifikat beserta statusnya — tidak bisa mengajukan atau mencatat. Cocok untuk Direktur, PM, Finance, dan Admin KPR.',
+        'legal.lihat'               => 'Hanya melihat data legal per unit — tidak bisa mengisi. Cocok untuk Direktur, PM, Finance, dan Admin KPR.',
         'teknik.rumah.lihat'        => 'Akses menu Teknik → Data Rumah. Lihat daftar unit dengan progres fisik, LOT, dan status bangunan (tanpa data harga/finansial). Cocok untuk Admin Teknik, PM, Direktur.',
         'teknik.rumah.update'       => 'Update persentase progres fisik pembangunan unit (0-100%) + nomor LOT sertifikat. Setiap perubahan otomatis tercatat di log audit trail.',
         'promo.kelola'              => 'Membuat promo penjualan (potongan UM atau booking fee sesuai usia) beserta masa berlaku dan unitnya, serta melampirkan promo susulan ke SPR yang terlewat. Promo ditanggung developer — angka di SPR tidak berubah.',

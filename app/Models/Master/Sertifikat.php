@@ -7,11 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Sertifikat satu unit rumah.
+ * Data legal satu unit rumah: PBG, sertifikat, NOP PBB, PPJB, AJB, balik nama.
  *
- * Lahir saat pengajuan dibuat dengan nomor masih kosong, lalu dilengkapi
- * setelah terbit. Statusnya dihitung dari isian, bukan disimpan — lihat
- * catatan di migration-nya.
+ * Barisnya terbentuk saat isian pertama. Statusnya dihitung dari isian, bukan
+ * disimpan — lihat catatan di migration-nya.
  */
 class Sertifikat extends Model
 {
@@ -19,13 +18,24 @@ class Sertifikat extends Model
 
     protected $fillable = [
         'rumah_id',
+        'pbg_nomor',
+        'pbg_tanggal',
         'sertifikat_pengajuan_id',
         'luas_diajukan',
         'luas_sertifikat',
+        'luas_sertifikat_2',
         'nomor_sertifikat',
         'nib',
+        'nib_2',
         'hgb_induk',
         'tanggal_terbit',
+        'nop_pbb',
+        'ppjb_nomor',
+        'ppat',
+        'ajb_nomor',
+        'ajb_tanggal',
+        'balik_nama_tanggal',
+        'balik_nama_kode',
         'file_path',
         'file_original_name',
         'sertifikat_serah_terima_id',
@@ -36,7 +46,11 @@ class Sertifikat extends Model
     protected $casts = [
         'luas_diajukan' => 'decimal:2',
         'luas_sertifikat' => 'decimal:2',
+        'luas_sertifikat_2' => 'decimal:2',
         'tanggal_terbit' => 'date',
+        'pbg_tanggal' => 'date',
+        'ajb_tanggal' => 'date',
+        'balik_nama_tanggal' => 'date',
     ];
 
     /** Urutan tahap, dipakai saringan dan lencana status. */
@@ -66,10 +80,38 @@ class Sertifikat extends Model
         return $this->belongsTo(User::class, 'updated_by_user_id');
     }
 
-    /** Sertifikatnya sudah terbit — nomornya yang menentukan, bukan tanggalnya. */
+    /**
+     * Sertifikatnya sudah terbit — nomornya yang menentukan, bukan tanggalnya.
+     * Sertifikat elektronik dikenali lewat NIB-nya saja.
+     */
     public function sudahTerbit(): bool
     {
-        return filled($this->nomor_sertifikat);
+        return filled($this->nomor_sertifikat) || filled($this->nib);
+    }
+
+    /** Nomor yang ditampilkan: nomor sertifikat kalau ada, kalau tidak NIB-nya. */
+    public function nomorTampil(): ?string
+    {
+        return $this->nomor_sertifikat ?: $this->nib;
+    }
+
+    /**
+     * Luas sertifikat tidak cocok dengan luas tanah tipe rumahnya.
+     *
+     * Bidang kedua di Excel legal punya dua arti: sisa tanah unit yang sama
+     * (dijumlahkan, mis. 10 + 50) atau bidang lama sebelum digabung jadi
+     * sertifikat baru (tidak dijumlahkan). Dianggap cocok kalau salah satunya pas.
+     */
+    public function luasBeda(float $luasTipe): bool
+    {
+        if ($this->luas_sertifikat === null || $luasTipe <= 0) {
+            return false;
+        }
+
+        $pas = fn (float $luas) => abs($luas - $luasTipe) < 0.001;
+
+        return ! $pas((float) $this->luas_sertifikat)
+            && ($this->luas_sertifikat_2 === null || ! $pas((float) $this->luas_sertifikat + (float) $this->luas_sertifikat_2));
     }
 
     public function sudahDiBank(): bool

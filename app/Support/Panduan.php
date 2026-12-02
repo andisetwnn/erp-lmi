@@ -73,13 +73,9 @@ final class Panduan
             'wajib' => ['project-manager'],
             'versi' => '2026-11-12',
         ],
-        'perizinan' => [
-            'judul' => 'Perizinan',
-            'ringkasan' => 'Sertifikat per unit: pengajuan pecah sertifikat ke BPN, mencatat sertifikat yang terbit, dan serah terima sertifikat ke bank.',
-            'izin' => ['legal.lihat', 'legal.pengajuan.kelola', 'legal.sertifikat.kelola', 'legal.serahterima.kelola'],
-            'wajib' => ['admin-legal'],
-            'versi' => '2026-11-12',
-        ],
+        // Perizinan dikeluarkan sejak 2 Des 2026: alurnya berganti jadi Data Legal per unit,
+        // sedangkan resources/panduan/perizinan.pdf masih menjelaskan alur lama. Pasang lagi
+        // setelah PDF-nya dicetak ulang.
         'teknik' => [
             'judul' => 'Teknik & Matrix',
             'ringkasan' => 'Mencatat progres pembangunan, LOT, dan subcon setiap unit, lalu membaca laporan Matrix mingguan: Mikro, Makro, Non Lot, dan Akad.',

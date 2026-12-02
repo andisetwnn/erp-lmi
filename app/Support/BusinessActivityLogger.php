@@ -60,6 +60,7 @@ class BusinessActivityLogger
         'sertifikat.bast_dibatalkan' => 'Serah Terima Bank Dibatalkan',
         // Keuangan — biaya tambahan unit
         'biaya_tambahan.dibayar' => 'Biaya Tambahan Dibayar',
+        'legal.diimpor' => 'Data Legal Diimpor',
         'biaya_tambahan.dikoreksi' => 'Biaya Tambahan Dikoreksi',
         'biaya_tambahan.dihapus' => 'Biaya Tambahan Dihapus',
         'biaya_tambahan.direfund' => 'Biaya Tambahan Direfund',
@@ -643,7 +644,17 @@ class BusinessActivityLogger
                 'luas' => $s->luas_sertifikat !== null ? (float) $s->luas_sertifikat : null,
                 'berkas' => $s->file_original_name,
             ])
-            ->log("Sertifikat unit {$unit} terbit · {$s->nomor_sertifikat}");
+            ->log("Sertifikat unit {$unit} terbit · {$s->nomorTampil()}");
+    }
+
+    /** Data legal per unit diimpor sekaligus dari Excel tim legal. */
+    public static function dataLegalDiimpor(int $jumlahUnit, string $berkas): void
+    {
+        activity('legal')
+            ->causedBy(self::causer())
+            ->event('legal.diimpor')
+            ->withProperties(['jumlah_unit' => $jumlahUnit, 'berkas' => $berkas])
+            ->log("Data legal {$jumlahUnit} unit diimpor dari {$berkas}");
     }
 
     /**

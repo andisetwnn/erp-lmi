@@ -127,13 +127,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('user-akses', 'pages::master.user')->name('user-akses.index');
     });
 
-    // PERIZINAN — pecah sertifikat sampai diserahkan ke bank (Admin Legal).
-    // Halaman arsip terbuka untuk yang hanya boleh melihat; tiap halaman input
-    // dikunci izinnya sendiri supaya tahapannya bisa dipisah antar peran.
+    // PERIZINAN — Data Legal (Admin Legal): satu tabel dokumen legal per unit,
+    // dari PBG sampai balik nama. Alur tiga langkah lama (pengajuan → input →
+    // serah bank) beserta halaman arsipnya (pages::perizinan.sertifikat)
+    // disembunyikan — tidak ditautkan dari mana pun, tapi berkasnya tetap ada.
     Route::prefix('perizinan')->name('perizinan.')->group(function () {
         Route::middleware('permission:legal.lihat|legal.pengajuan.kelola|legal.sertifikat.kelola|legal.serahterima.kelola')
             ->group(function () {
-                Route::livewire('sertifikat', 'pages::perizinan.sertifikat')->name('sertifikat.index');
+                Route::livewire('sertifikat', 'pages::perizinan.data-sertifikat')->name('sertifikat.index');
             });
         Route::middleware('permission:legal.pengajuan.kelola')->group(function () {
             Route::livewire('sertifikat/pengajuan', 'pages::perizinan.sertifikat-pengajuan')->name('sertifikat.pengajuan');
