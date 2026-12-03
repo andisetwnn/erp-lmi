@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\Concerns\Sortable;
+use App\Models\Master\Rumah;
 use App\Models\Matrix\MatrixImport;
 use App\Models\Matrix\MatrixUnit;
 use Livewire\Attributes\Title;
@@ -180,12 +181,15 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
 
         // Semua filter kecuali tahap — dipakai untuk menghitung angka di kartu,
         // supaya kartu tetap menunjukkan sebaran meski satu tahap sedang dipilih.
+        // Pencarian berlaku di semua tab — unit dicari tanpa harus tahu ada di tab mana.
+        $mencari = trim($this->search) !== '';
+
         $tanpaTahap = MatrixUnit::query()
             ->where('matrix_import_id', $import->id)
-            ->kategori($this->kategoriDipakai())
+            ->when(! $mencari, fn ($q) => $q->kategori($this->kategoriDipakai()))
             ->when($this->blok !== '', fn ($q) => $q->where('blok', $this->blok))
             ->when($this->tipe !== '', fn ($q) => $q->where('tipe', $this->tipe))
-            ->when($this->pakaiFilterPersen() && ($this->progMin !== '' || $this->progMax !== ''),
+            ->when(! $mencari && $this->pakaiFilterPersen() && ($this->progMin !== '' || $this->progMax !== ''),
                 function ($q) {
                     $min = $this->progMin === '' ? 0.0 : (float) $this->progMin;
                     $maks = $this->progMax === '' ? 100.0 : (float) $this->progMax;
@@ -206,12 +210,23 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
                 })
             ->when($this->search !== '', function ($q) {
                 $cari = '%'.$this->search.'%';
-                $q->where(fn ($w) => $w->where('nama', 'like', $cari)
-                    ->orWhere('blok', 'like', $cari)
-                    ->orWhere('nomor_unit', 'like', $cari)
-                    ->orWhere('sales', 'like', $cari)
-                    ->orWhere('tipe', 'like', $cari)
-                    ->orWhere('subcon', 'like', $cari));
+                // Blok dan nomor tersimpan terpisah; "CD-20" / "CD20" dicocokkan ke keduanya.
+                $unit = Rumah::uraiKodeUnit($this->search);
+
+                $q->where(function ($w) use ($cari, $unit) {
+                    $w->where('nama', 'like', $cari)
+                        ->orWhere('blok', 'like', $cari)
+                        ->orWhere('nomor_unit', 'like', $cari)
+                        ->orWhere('sales', 'like', $cari)
+                        ->orWhere('tipe', 'like', $cari)
+                        ->orWhere('subcon', 'like', $cari);
+
+                    if ($unit) {
+                        // Nomor di berkas Matrix bisa tertulis "3" maupun "03".
+                        $w->orWhere(fn ($u) => $u->where('blok', 'like', $unit[0])
+                            ->whereIn('nomor_unit', [$unit[1], str_pad($unit[1], 2, '0', STR_PAD_LEFT)]));
+                    }
+                });
             });
 
         $jumlahTahap = (clone $tanpaTahap)
@@ -433,6 +448,9 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
                     {{ number_format($unit->count(), 0, ',', '.') }} {{ __('unit ditampilkan') }}
                     @if ($unit->count() !== $totalSemua)
                         {{ __('dari') }} {{ number_format($totalSemua, 0, ',', '.') }}
+                    @endif
+                    @if (trim($search) !== '')
+                        · {{ __('pencarian mencakup semua tab (Mikro, Makro, Non Lot, Akad)') }}
                     @endif
                 </p>
             </div>

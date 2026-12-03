@@ -67,7 +67,7 @@ class ImportDataLegalCommand extends Command
 
         $rumah = Rumah::with(['sertifikat', 'sprAktif.prospectCustomer:id,nama_lengkap'])
             ->where('proyek_id', $proyek->id)->get()
-            ->keyBy(fn (Rumah $r) => strtoupper($r->blok).'-'.(int) $r->nomor_unit);
+            ->keyBy(fn (Rumah $r) => implode(' ', Rumah::uraiKodeUnit($r->blok.$r->nomor_unit) ?? [$r->id]));
 
         $dry = (bool) $this->option('dry-run');
         $this->info('IMPOR DATA LEGAL'.($dry ? ' — DRY-RUN, tidak menyimpan' : ''));
@@ -91,7 +91,7 @@ class ImportDataLegalCommand extends Command
                 continue;
             }
 
-            if (! preg_match('/^([A-Z]+)\s*-?\s*0*(\d+)$/i', $kodeExcel, $m) || ! ($unit = $rumah[strtoupper($m[1]).'-'.(int) $m[2]] ?? null)) {
+            if (! ($kode = Rumah::uraiKodeUnit($kodeExcel)) || ! ($unit = $rumah[implode(' ', $kode)] ?? null)) {
                 $tanpaMaster[] = $kodeExcel;
 
                 continue;

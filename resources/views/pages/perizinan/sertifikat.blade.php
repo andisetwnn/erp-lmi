@@ -205,6 +205,8 @@ new #[Title('Data Sertifikat')] class extends Component
                                 ->where('blok', 'like', $gabungan['blok'])
                                 ->where('nomor_unit', 'like', Rumah::normalCari($gabungan['unit']).'%'));
                         }
+
+                        $r->orWhere(fn ($u) => $u->cariKodeUnit($cari));
                     })
                     ->orWhereHas('rumah.sprAktif.prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', "%$cari%"));
             });

@@ -132,6 +132,7 @@ new #[Title('Master Virtual Account')] class extends Component
                 $term = '%'.$this->search.'%';
                 $q->where(function ($qq) use ($term) {
                     $qq->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", [Rumah::normalCari($term)])
+                    ->orWhere(fn ($u) => $u->cariKodeUnit($this->search))
                         ->orWhereHas('virtualAccount', fn ($v) => $v->where('nomor_va', 'like', $term));
                 });
             })

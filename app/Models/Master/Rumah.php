@@ -4,6 +4,7 @@ namespace App\Models\Master;
 
 use App\Models\User;
 use App\Support\BusinessActivityLogger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -201,6 +202,45 @@ class Rumah extends Model
         $kata = trim($kata);
 
         return preg_replace('/(^|-|%)0+(?=\d)/', '$1', $kata) ?? $kata;
+    }
+
+    /**
+     * Kata kunci yang berbentuk kode unit, diurai jadi blok dan nomor baku.
+     *
+     * Orang menulis unit yang sama dengan banyak cara — "CD-20", "CD20",
+     * "cd 20", "CD-020". Blok dan nomor tersimpan di dua kolom, jadi
+     * pencocokan per kolom tidak pernah menemukan "CD-20", dan pencocokan
+     * gabungan "blok-nomor" tidak menemukan "CD20".
+     *
+     * @return array{0: string, 1: string}|null [blok, nomor], atau null bila kata kunci bukan kode unit
+     */
+    public static function uraiKodeUnit(string $kata): ?array
+    {
+        if (! preg_match('/^\s*([A-Za-z]+)\s*-?\s*(\d+)\s*$/', $kata, $m)) {
+            return null;
+        }
+
+        return [strtoupper($m[1]), self::normalNomorUnit($m[2])];
+    }
+
+    /**
+     * Unit yang persis dimaksud kata kunci berbentuk kode unit.
+     *
+     * Bila kata kunci bukan kode unit, kondisi ini tidak cocok dengan apa pun,
+     * sehingga aman dipasang di dalam `orWhere` / `orWhereHas('rumah', ...)`
+     * pencarian mana saja tanpa mengubah hasil pencarian lainnya.
+     */
+    public function scopeCariKodeUnit(Builder $query, string $kata): Builder
+    {
+        $unit = self::uraiKodeUnit($kata);
+
+        if ($unit === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        // LIKE tanpa jokaritas, bukan '=': di SQLite '=' peka huruf besar-kecil.
+        return $query->where($query->qualifyColumn('blok'), 'like', $unit[0])
+            ->where($query->qualifyColumn('nomor_unit'), $unit[1]);
     }
 
     /**

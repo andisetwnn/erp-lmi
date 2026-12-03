@@ -124,6 +124,7 @@ new #[Title('Rencana Akad — Berdasarkan Blok')] class extends Component
             $sprQuery->where(function ($q) use ($s) {
                 $q->where('nomor_spr', 'like', "%{$s}%")
                     ->orWhereHas('rumah', fn ($r) => $r->where('blok', 'like', "%{$s}%")->orWhere('nomor_unit', 'like', '%'.Rumah::normalCari($s).'%'))
+                    ->orWhereHas('rumah', fn ($r) => $r->cariKodeUnit($s))
                     ->orWhereHas('prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', "%{$s}%")->orWhere('nik', 'like', "%{$s}%"));
             });
         }

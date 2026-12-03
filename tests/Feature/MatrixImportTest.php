@@ -451,6 +451,25 @@ it('menyaring lewat pencarian dan kartu tahap', function () {
         ->assertDontSee('SITI TUNAI');
 });
 
+it('mencari unit di semua tab, termasuk penulisan blok-nomor yang berbeda', function () {
+    app(MatrixImportService::class)->impor($this->berkas, 'MATRIX.xlsx');
+
+    // FAJAR SELESAI (AE-3) ada di tab Akad, ANDI LAMBAT di luar rentang Mikro.
+    foreach (['AE-03', 'ae3', 'AE 3'] as $kata) {
+        halamanMonitoring()
+            ->set('search', $kata)
+            ->assertSee('FAJAR SELESAI')
+            ->assertDontSee('BUDI MATRIX');
+    }
+
+    halamanMonitoring()
+        ->set('search', 'AE-11')
+        ->assertSee('BUDI MATRIX')
+        ->assertDontSee('FAJAR SELESAI')
+        ->set('search', 'ANDI')
+        ->assertSee('ANDI LAMBAT');
+});
+
 it('menyaring berdasarkan rentang progres di tab Mikro dan Makro', function () {
     app(MatrixImportService::class)->impor($this->berkas, 'MATRIX.xlsx');
 

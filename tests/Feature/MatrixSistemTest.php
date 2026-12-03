@@ -125,6 +125,27 @@ it('menampilkan tab Mikro dengan rentang 80–100% dan tab Akad', function () {
         ->assertDontSee('KONSUMEN MIKRO');
 });
 
+it('mencari unit di semua tab, termasuk penulisan blok-nomor yang berbeda', function () {
+    sprMx(unitMx('MZ', '1', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN MIKRO');
+    sprMx(unitMx('MZ', '3', ['lot' => 1, 'progres_fisik' => 63]), 'KONSUMEN SUDAH AKAD', ['status' => 'akad']);
+    sprMx(unitMx('MZ', '30', ['lot' => 1, 'progres_fisik' => 40]), 'KONSUMEN MAKRO');
+
+    // Dari tab Mikro, unit yang sudah akad tetap ketemu tanpa pindah tab.
+    foreach (['MZ-03', 'mz3', 'MZ 3'] as $kata) {
+        Livewire::test('pages::matrix.sistem')
+            ->set('search', $kata)
+            ->assertSee('KONSUMEN SUDAH AKAD')
+            ->assertDontSee('KONSUMEN MIKRO')
+            ->assertDontSee('KONSUMEN MAKRO');
+    }
+
+    Livewire::test('pages::matrix.sistem')
+        ->set('search', 'makro')
+        ->assertSee('KONSUMEN MAKRO')
+        ->set('search', '')
+        ->assertDontSee('KONSUMEN MAKRO');
+});
+
 it('menyaring per tahap dan mengurutkan lewat judul kolom', function () {
     $a = sprMx(unitMx('MW', '1', ['lot' => 1, 'progres_fisik' => 100]), 'BUDI WAWANCARA');
     SprPemberkasan::create(['spr_id' => $a->id, 'bm_tanggal' => '2026-09-10', 'wcr_tanggal' => '2026-09-20']);

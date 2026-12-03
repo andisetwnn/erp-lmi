@@ -401,7 +401,8 @@ class SertifikatService
                 $q->where(function ($qq) use ($cari) {
                     $qq->where('nomor_sertifikat', 'like', "%$cari%")
                         ->orWhere('nib', 'like', "%$cari%")
-                        ->orWhereHas('rumah', fn ($r) => $r->where('blok', 'like', "%$cari%"));
+                        ->orWhereHas('rumah', fn ($r) => $r->where('blok', 'like', "%$cari%"))
+                        ->orWhereHas('rumah', fn ($r) => $r->cariKodeUnit($cari));
                 });
             });
     }

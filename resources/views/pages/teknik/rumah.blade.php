@@ -276,6 +276,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                 $s = "%{$this->search}%";
                 $q->where(function ($qq) use ($s) {
                     $qq->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", [Rumah::normalCari($s)])
+                    ->orWhere(fn ($u) => $u->cariKodeUnit($this->search))
                         ->orWhere('lot', 'like', $s)
                         ->orWhereHas('subcon', fn ($c) => $c->where('nama', 'like', $s));
                 });

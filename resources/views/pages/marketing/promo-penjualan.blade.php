@@ -280,7 +280,7 @@ new #[Title('Promo Penjualan')] class extends Component
     private function daftarUnit()
     {
         return Rumah::where('proyek_id', $this->proyekId)
-            ->when($this->cariUnit !== '', fn ($q) => $q->where('blok', 'like', '%'.strtoupper(trim($this->cariUnit)).'%'))
+            ->when($this->cariUnit !== '', fn ($q) => $q->where(fn ($w) => $w->where('blok', 'like', '%'.strtoupper(trim($this->cariUnit)).'%')->orWhere(fn ($u) => $u->cariKodeUnit($this->cariUnit))))
             ->orderBy('blok')->orderByRaw('LENGTH(nomor_unit)')->orderBy('nomor_unit')
             ->get(['id', 'blok', 'nomor_unit', 'status']);
     }

@@ -242,6 +242,7 @@ new #[Title('Master Rumah')] class extends Component {
                 $q->where(function ($qq) use ($term) {
                     $qq->where('blok', 'like', $term)
                         ->orWhere('nomor_unit', 'like', Rumah::normalCari($term))
+                        ->orWhere(fn ($u) => $u->cariKodeUnit($this->search))
                         ->orWhereHas('tipeRumah', fn ($tt) => $tt->where('tipe', 'like', $term)
                             ->orWhere('nama_tipe', 'like', $term));
                 });

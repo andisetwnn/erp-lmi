@@ -144,7 +144,8 @@ new #[Title('Data SPR')] class extends Component
                         ->orWhereHas('prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', "%{$s}%")
                             ->orWhere('nik', 'like', "%{$s}%")
                             ->orWhere('hp', 'like', "%{$s}%"))
-                        ->orWhereHas('rumah', fn ($r) => $r->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", ['%'.Rumah::normalCari($s).'%']));
+                        ->orWhereHas('rumah', fn ($r) => $r->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", ['%'.Rumah::normalCari($s).'%']))
+                        ->orWhereHas('rumah', fn ($r) => $r->cariKodeUnit($s));
                 });
             });
     }

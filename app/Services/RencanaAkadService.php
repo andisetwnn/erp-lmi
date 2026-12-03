@@ -269,7 +269,8 @@ class RencanaAkadService
                 $q->where(function ($qq) use ($cari) {
                     $qq->where('nomor_spr', 'like', "%$cari%")
                         ->orWhereHas('prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', "%$cari%"))
-                        ->orWhereHas('rumah', fn ($r) => $r->where('blok', 'like', "%$cari%"));
+                        ->orWhereHas('rumah', fn ($r) => $r->where('blok', 'like', "%$cari%"))
+                        ->orWhereHas('rumah', fn ($r) => $r->cariKodeUnit($cari));
                 });
             })
             ->orderBy('nomor_spr');

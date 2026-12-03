@@ -183,7 +183,7 @@ new #[Title('Input Data Sertifikat')] class extends Component
         return Sertifikat::query()
             ->whereNull('nomor_sertifikat')
             ->whereHas('rumah', fn ($q) => $q->where('proyek_id', $this->proyekId))
-            ->when($this->cari !== '', fn ($q) => $q->whereHas('rumah', fn ($r) => $r->where('blok', 'like', '%'.$this->cari.'%')))
+            ->when($this->cari !== '', fn ($q) => $q->whereHas('rumah', fn ($r) => $r->where(fn ($w) => $w->where('blok', 'like', '%'.$this->cari.'%')->orWhere(fn ($u) => $u->cariKodeUnit($this->cari)))))
             ->with(['rumah:id,blok,nomor_unit,proyek_id', 'pengajuan:id,nomor,tanggal_pengajuan'])
             ->get()
             ->sortBy(fn (Sertifikat $s) => sprintf('%s-%04d', $s->rumah?->blok, (int) $s->rumah?->nomor_unit))

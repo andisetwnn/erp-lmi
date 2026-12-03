@@ -269,7 +269,8 @@ public function setPeriod(string $p): void
             $q->where(function ($qq) use ($s) {
                 $qq->where('spr.nomor_spr', 'like', "%{$s}%")
                     ->orWhereHas('prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', "%{$s}%")->orWhere('nik', 'like', "%{$s}%"))
-                    ->orWhereHas('rumah', fn ($r) => $r->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", ['%'.Rumah::normalCari($s).'%']));
+                    ->orWhereHas('rumah', fn ($r) => $r->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", ['%'.Rumah::normalCari($s).'%']))
+                    ->orWhereHas('rumah', fn ($r) => $r->cariKodeUnit($s));
             });
         }
         return $q;
@@ -312,7 +313,7 @@ public function setPeriod(string $p): void
         if ($this->filterKategori) $q->whereHas('tipeRumah', fn ($t) => $t->where('kategori', $this->filterKategori));
         if ($this->search !== '') {
             $s = $this->search;
-            $q->where(fn ($qq) => $qq->where('blok', 'like', "%{$s}%")->orWhere('nomor_unit', 'like', '%'.Rumah::normalCari($s).'%')->orWhereRaw("CONCAT(blok,'-',nomor_unit) like ?", ['%'.Rumah::normalCari($s).'%']));
+            $q->where(fn ($qq) => $qq->where('blok', 'like', "%{$s}%")->orWhere('nomor_unit', 'like', '%'.Rumah::normalCari($s).'%')->orWhereRaw("CONCAT(blok,'-',nomor_unit) like ?", ['%'.Rumah::normalCari($s).'%'])->orWhere(fn ($u) => $u->cariKodeUnit($s)));
         }
 
         $totalUnit = (clone $q)->count();
@@ -613,7 +614,9 @@ public function setPeriod(string $p): void
                     ->orWhereHas('sprLamaA.prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', $s))
                     ->orWhereHas('sprLamaB.prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', $s))
                     ->orWhereHas('sprLamaA.rumah', fn ($r) => $r->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", [Rumah::normalCari($s)]))
-                    ->orWhereHas('sprLamaB.rumah', fn ($r) => $r->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", [Rumah::normalCari($s)]));
+                    ->orWhereHas('sprLamaB.rumah', fn ($r) => $r->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", [Rumah::normalCari($s)]))
+                    ->orWhereHas('sprLamaA.rumah', fn ($r) => $r->cariKodeUnit($this->search))
+                    ->orWhereHas('sprLamaB.rumah', fn ($r) => $r->cariKodeUnit($this->search));
             });
         }
 
@@ -645,7 +648,8 @@ public function setPeriod(string $p): void
         if ($this->search !== '') {
             $rumahQ->where(function ($q) {
                 $q->where('blok', 'like', "%{$this->search}%")
-                    ->orWhere('nomor_unit', 'like', '%'.Rumah::normalCari($this->search).'%');
+                    ->orWhere('nomor_unit', 'like', '%'.Rumah::normalCari($this->search).'%')
+                    ->orWhere(fn ($u) => $u->cariKodeUnit($this->search));
             });
         }
 

@@ -406,7 +406,8 @@ new #[Title('Data Sertifikat')] class extends Component
                             $x->orWhere($kolom, 'like', "%$cari%");
                         }
                     }))
-                    ->orWhereHas('sprAktif.prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', "%$cari%"));
+                    ->orWhereHas('sprAktif.prospectCustomer', fn ($p) => $p->where('nama_lengkap', 'like', "%$cari%"))
+                    ->orWhere(fn ($u) => $u->cariKodeUnit($cari));
 
                 if ($gabungan) {
                     $qq->orWhere(fn ($x) => $x->where('blok', 'like', $gabungan[0])

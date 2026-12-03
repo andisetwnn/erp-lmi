@@ -3,6 +3,7 @@
 use App\Livewire\Concerns\Sortable;
 use App\Exports\MatrixSistemExport;
 use App\Models\Master\Proyek;
+use App\Models\Master\Rumah;
 use App\Models\Matrix\MatrixImport;
 use App\Models\Matrix\MatrixUnit;
 use App\Services\MatrixSistemService;
@@ -179,16 +180,23 @@ new #[Title('Matrix Sistem')] class extends Component {
             : collect();
     }
 
+    /** Pencarian berlaku di semua tab — unit dicari tanpa harus tahu ada di tab mana. */
+    public function mencariSemuaTab(): bool
+    {
+        return trim($this->search) !== '';
+    }
+
     /** Semua saringan kecuali tahap — angka di kartu tetap menunjukkan sebarannya. */
     private function tanpaTahap(): Collection
     {
         $min = $this->progMin === '' ? 0.0 : (float) $this->progMin;
         $maks = $this->progMax === '' ? 100.0 : (float) $this->progMax;
-        $saringPersen = $this->pakaiFilterPersen() && ($this->progMin !== '' || $this->progMax !== '');
+        $saringPersen = ! $this->mencariSemuaTab() && $this->pakaiFilterPersen() && ($this->progMin !== '' || $this->progMax !== '');
         $cari = mb_strtolower(trim($this->search));
+        $cariUnit = Rumah::uraiKodeUnit($cari);
 
         return $this->semua()
-            ->whereIn('kategori', $this->kategoriDipakai())
+            ->when(! $this->mencariSemuaTab(), fn ($c) => $c->whereIn('kategori', $this->kategoriDipakai()))
             ->when($this->blok !== '', fn ($c) => $c->where('blok', $this->blok))
             ->when($this->tipe !== '', fn ($c) => $c->where('tipe', $this->tipe))
             ->when($saringPersen, fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->progres !== null
@@ -197,7 +205,8 @@ new #[Title('Matrix Sistem')] class extends Component {
                 : in_array($u->kategori, MatrixUnit::kategoriDalamRentang($min, $maks), true)))
             ->when($cari !== '', fn ($c) => $c->filter(fn (MatrixUnit $u) => str_contains(mb_strtolower(implode(' ', [
                 $u->nama, $u->kode_unit, $u->sales, $u->tipe, $u->subcon,
-            ])), $cari)));
+            ])), $cari) || ($cariUnit && strtoupper((string) $u->blok) === $cariUnit[0]
+                && Rumah::normalNomorUnit($u->nomor_unit) === $cariUnit[1])));
     }
 
     private function urutkan(Collection $unit): Collection
@@ -292,14 +301,20 @@ new #[Title('Matrix Sistem')] class extends Component {
                     'STOK' => 'text-zinc-700 dark:text-zinc-300',
                     'CASH' => 'text-emerald-700 dark:text-emerald-400',
                 ];
-                // Semua status selalu tampil supaya kartunya tidak berganti-ganti antartab.
+                // Semua status selalu tampil supaya kartunya tidak berganti-ganti antartab;
+                // saat mencari, unit dari tab mana pun bisa muncul, jadi semua status ditampilkan.
                 $tahapTampil = collect(MatrixSistemService::URUTAN_TAHAP)
-                    ->filter(fn ($s) => $tab === 'akad' ? $s === 'SUDAH AKAD' : $s !== 'SUDAH AKAD')
+                    ->filter(fn ($s) => $this->mencariSemuaTab() || ($tab === 'akad' ? $s === 'SUDAH AKAD' : $s !== 'SUDAH AKAD'))
                     ->values();
             @endphp
 
             {{-- Tujuh kartu (Jumlah + enam status) satu baris di layar lebar; tab Akad cukup dua. --}}
-            <div @class(['mb-4 grid grid-cols-2 gap-2.5', 'sm:grid-cols-4 xl:grid-cols-7' => $tab !== 'akad', 'sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]' => $tab === 'akad'])>
+            <div @class([
+                'mb-4 grid grid-cols-2 gap-2.5',
+                'sm:grid-cols-4' => $this->mencariSemuaTab(),
+                'sm:grid-cols-4 xl:grid-cols-7' => ! $this->mencariSemuaTab() && $tab !== 'akad',
+                'sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]' => ! $this->mencariSemuaTab() && $tab === 'akad',
+            ])>
                 <button type="button" wire:click="$set('seksi', '')"
                         @class([
                             'rounded-2xl border bg-white p-4 text-left transition-all dark:bg-zinc-900',
@@ -398,6 +413,9 @@ new #[Title('Matrix Sistem')] class extends Component {
                     {{ number_format($unit->count(), 0, ',', '.') }} {{ __('unit ditampilkan') }}
                     @if ($unit->count() !== $totalSemua)
                         {{ __('dari') }} {{ number_format($totalSemua, 0, ',', '.') }}
+                    @endif
+                    @if ($this->mencariSemuaTab())
+                        · {{ __('pencarian mencakup semua tab (Mikro, Makro, Non Lot, Akad)') }}
                     @endif
                 </p>
             </div>
