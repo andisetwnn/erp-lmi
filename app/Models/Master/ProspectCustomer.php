@@ -3,6 +3,7 @@
 namespace App\Models\Master;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -116,6 +117,35 @@ class ProspectCustomer extends Model
     public function kontakDarurat(): HasMany
     {
         return $this->hasMany(ProspectCustomerKontakDarurat::class);
+    }
+
+    public function spr(): HasMany
+    {
+        return $this->hasMany(Spr::class);
+    }
+
+    /** SPR ber-e-Materai yang masih berlaku: data konsumen yang tercetak di dalamnya tidak boleh berubah lagi. */
+    public function sprBermaterai(): ?Spr
+    {
+        return $this->spr()
+            ->whereNotNull('materai_stamped_at')
+            ->whereNotIn('status', ['rejected', 'cancelled'])
+            ->latest('materai_stamped_at')
+            ->first();
+    }
+
+    /**
+     * SPR yang sudah ditandatangani konsumen tapi belum ber-e-Materai.
+     *
+     * @return Collection<int, Spr>
+     */
+    public function sprMenungguMaterai(): Collection
+    {
+        return $this->spr()
+            ->whereNotNull('konsumen_signed_at')
+            ->whereNull('materai_stamped_at')
+            ->whereIn('status', ['submitted', 'approved'])
+            ->get();
     }
 
     public function statusColor(): string

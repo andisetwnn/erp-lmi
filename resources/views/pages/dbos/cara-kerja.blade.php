@@ -127,8 +127,8 @@ new #[Title('Cara Kerja'), Layout('layouts.dbos')] class extends Component {
                 'desc' => 'Setelah konsumen selesai tanda tangan, Keuangan akan menempel e-Materai pada dokumen SPR final. Ini langkah terakhir untuk pengesahan.',
                 'icon' => 'clock',
                 'color' => 'purple',
-                'tips' => 'Menunggu proses di sistem Peruri. Tidak ada action dari Anda — cukup pantau status di detail SPR.',
-                'menu' => 'SPR → detail (indikator Tahapan e-Materai aktif)',
+                'tips' => 'Menunggu proses di sistem Peruri. Selama e-Materai belum ditempel, data konsumen yang salah masih bisa dibetulkan: ubah datanya, lalu reset tanda tangan supaya konsumen tanda tangan ulang. Setelah e-Materai ditempel, data terkunci.',
+                'menu' => 'SPR → detail → Ubah Data Konsumen / Reset Tanda Tangan',
             ],
             [
                 'num' => 11,
@@ -282,6 +282,8 @@ new #[Title('Cara Kerja'), Layout('layouts.dbos')] class extends Component {
                 ['icon' => 'currency-dollar', 'title' => 'Bukti UTJ Wajib Jelas', 'desc' => 'Foto/PDF bukti transfer wajib jelas nominal & tanggal. Jika tidak jelas, Keuangan akan menolak dan meminta upload ulang.'],
                 ['icon' => 'clock', 'title' => 'Link TTD Berlaku 1 Hari', 'desc' => 'Link tanda tangan konsumen kadaluwarsa dalam 24 jam. Jika expired, generate ulang. Konsumen wajib input NIK yang cocok dengan data SPR sebelum bisa TTD.'],
                 ['icon' => 'document-check', 'title' => 'e-Materai Paling Akhir', 'desc' => 'e-Materai ditempel Keuangan SETELAH semua tanda tangan lengkap (Sales, Keuangan, PM, Konsumen). Tidak boleh dibubuhkan lebih awal karena akan invalid.'],
+                ['icon' => 'pencil-square', 'title' => 'Data Konsumen Bisa Dibetulkan Sebelum e-Materai', 'desc' => 'Selama e-Materai belum ditempel, data konsumen masih bisa diubah dan tanda tangan konsumen bisa direset dari detail SPR. Jika Nama atau NIK diubah setelah konsumen tanda tangan, tanda tangannya otomatis direset — kirim link TTD baru. Setelah e-Materai ditempel, data konsumen terkunci.'],
+                ['icon' => 'user', 'title' => 'Satu Nama Pemesan sesuai KTP', 'desc' => 'Isi Nama Lengkap satu orang sesuai KTP, tanpa tanda / atau &. Suami/istri dicatat di Kontak Darurat dengan hubungan Pasangan.'],
             ];
         @endphp
 
@@ -295,6 +297,8 @@ new #[Title('Cara Kerja'), Layout('layouts.dbos')] class extends Component {
                             @case('lock-closed') <flux:icon.lock-closed class="size-4" /> @break
                             @case('document-check') <flux:icon.document-check class="size-4" /> @break
                             @case('currency-dollar') <flux:icon.currency-dollar class="size-4" /> @break
+                            @case('pencil-square') <flux:icon.pencil-square class="size-4" /> @break
+                            @case('user') <flux:icon.user class="size-4" /> @break
                         @endswitch
                     </div>
                     <div class="min-w-0 flex-1">

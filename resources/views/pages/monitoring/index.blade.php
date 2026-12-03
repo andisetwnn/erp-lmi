@@ -94,6 +94,7 @@ new #[Title('Monitoring')] class extends Component
         'spr.swapped'       => ['SPR Tukar Unit', 'arrow-path-rounded-square', 'indigo', 'penjualan'],
         'spr.akad'          => ['Akad Kredit', 'trophy', 'violet', 'penjualan'],
         'konsumen.signed'   => ['Konsumen Tanda Tangan', 'pencil-square', 'teal', 'penjualan'],
+        'konsumen.ttd_direset' => ['TTD Konsumen Direset', 'arrow-uturn-left', 'amber', 'penjualan'],
         // Keuangan
         'utj.verified'      => ['UTJ Diverifikasi', 'banknotes', 'purple', 'keuangan'],
         'realisasi.created' => ['Realisasi Pembayaran', 'currency-dollar', 'purple', 'keuangan'],
@@ -181,6 +182,7 @@ new #[Title('Monitoring')] class extends Component
         'spr.swapped'       => 'Dua customer saling menukar unit. Kedua SPR lama dibatalkan, 2 SPR baru diterbitkan bersamaan.',
         'spr.akad'          => 'Akad kredit terlaksana di notaris. Transaksi jual-beli sah — customer resmi jadi pemilik.',
         'konsumen.signed'   => 'Konsumen tanda tangan digital SPR melalui link WhatsApp (verifikasi NIK berhasil).',
+        'konsumen.ttd_direset' => 'Tanda tangan konsumen dibatalkan sebelum e-Materai (data konsumen dibetulkan). Konsumen tanda tangan ulang lewat link baru.',
         'utj.verified'      => 'Keuangan verifikasi bukti transfer UTJ cocok dengan mutasi bank. Status SPR jadi Diproses.',
         'realisasi.created' => 'Pembayaran termin UM dari customer diterima & dicatat Keuangan.',
         'realisasi.updated' => 'Data realisasi pembayaran dikoreksi (tanggal / jumlah / metode / keterangan). Nomor kwitansi tetap.',

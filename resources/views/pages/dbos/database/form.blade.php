@@ -112,6 +112,12 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
 
     public ?string $biKeterangan = null;
 
+    /** Nomor SPR ber-e-Materai milik konsumen ini — kalau ada, datanya tidak bisa diubah lagi. */
+    public ?string $sprBermaterai = null;
+
+    /** @var list<string> Nomor SPR yang sudah ditandatangani konsumen tapi belum ber-e-Materai. */
+    public array $sprSudahTtd = [];
+
     // OCR state
     public bool $ocrRunning = false;
 
@@ -162,6 +168,9 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
             $this->biKeterangan = $p->bi_keterangan;
 
             $this->alamatExpanded = (bool) ($p->alamat || $p->provinsi_code);
+
+            $this->sprBermaterai = $p->sprBermaterai()?->nomor_display;
+            $this->sprSudahTtd = $p->sprMenungguMaterai()->map(fn ($spr) => $spr->nomor_display)->all();
 
             // Load kontak darurat — minimal sebanyak syarat FINISH (kalau kurang, pad dengan baris kosong)
             $existing = $p->kontakDarurat->map(fn ($k) => [
@@ -504,6 +513,12 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
         $p = ProspectCustomer::where('sales_id', Auth::guard('sales')->id())
             ->findOrFail($this->editId);
 
+        if ($sprBermaterai = $p->sprBermaterai()) {
+            $this->tolakKarenaBermaterai($sprBermaterai->nomor_display);
+
+            return;
+        }
+
         if ($p->foto_ktp && Storage::disk('public')->exists($p->foto_ktp)) {
             Storage::disk('public')->delete($p->foto_ktp);
         }
@@ -517,11 +532,22 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
         Flux::toast(variant: 'success', text: 'Foto KTP berhasil dihapus.');
     }
 
+    protected function tolakKarenaBermaterai(string $nomorSpr): void
+    {
+        $this->sprBermaterai = $nomorSpr;
+
+        Flux::toast(
+            variant: 'danger',
+            heading: 'Data konsumen terkunci',
+            text: "Data ini sudah tercetak di SPR #{$nomorSpr} yang ber-e-Materai, jadi tidak bisa diubah lagi.",
+        );
+    }
+
     public function save(): void
     {
         $validated = $this->validate([
             'proyekId' => ['required', 'exists:proyek,id'],
-            'namaLengkap' => ['required', 'string', 'max:255'],
+            'namaLengkap' => ['required', 'string', 'max:255', 'not_regex:/[\/&]/'],
             'hp' => ['required', 'string', 'min:7', 'max:20', 'regex:/^[0-9]+$/'],
             'hp_2' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^[0-9]+$/'],
             'sumber' => ['required', 'string', 'max:255'],
@@ -550,6 +576,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
             'kontakDarurat.*.hubungan' => ['nullable', 'in:orang_tua,saudara,pasangan,anak,teman,lainnya'],
             'kontakDarurat.*.nomor_telepon' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^[0-9]+$/'],
         ], [
+            'namaLengkap.not_regex' => 'Isi satu nama sesuai KTP, tanpa tanda / atau &. Pasangan dicatat di Kontak Darurat (hubungan: Pasangan).',
             'hp.regex' => 'Nomor HP hanya boleh angka (tanpa spasi, +, atau tanda lain).',
             'hp_2.regex' => 'Nomor HP 2 hanya boleh angka.',
             'biDbr.between' => 'DBR harus antara 0 dan 100 persen.',
@@ -593,7 +620,9 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
         $kecamatanNama = $this->kecamatanCode ? District::where('code', $this->kecamatanCode)->value('name') : null;
         $kelurahanNama = $this->kelurahanCode ? Village::where('code', $this->kelurahanCode)->value('name') : null;
 
-        DB::transaction(function () use ($validated, $hp1, $hp2, $provinsiNama, $kotaNama, $kecamatanNama, $kelurahanNama) {
+        $hasil = DB::transaction(function () use ($validated, $hp1, $hp2, $provinsiNama, $kotaNama, $kecamatanNama, $kelurahanNama) {
+            $ttdDireset = [];
+
             $payload = [
                 'sales_id' => Auth::guard('sales')->id(),
                 'proyek_id' => (int) $validated['proyekId'],
@@ -636,6 +665,15 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
                     ->where('id', $this->editId)
                     ->firstOrFail();
 
+                // SPR-nya dikunci dulu supaya e-Materai tidak ditempel di tengah penyimpanan.
+                $prospect->spr()->lockForUpdate()->get();
+                if ($sprBermaterai = $prospect->sprBermaterai()) {
+                    return ['terkunci' => $sprBermaterai->nomor_display];
+                }
+
+                $identitasBerubah = $prospect->nama_lengkap !== $payload['nama_lengkap']
+                    || $prospect->nik !== $payload['nik'];
+
                 // Handle foto KTP upload (replace lama kalau ada)
                 if ($this->fotoKtp) {
                     if ($prospect->foto_ktp && Storage::disk('public')->exists($prospect->foto_ktp)) {
@@ -645,6 +683,15 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
                 }
 
                 $prospect->update($payload);
+
+                // TTD lama dibuat atas nama/NIK sebelumnya — konsumen perlu tanda tangan ulang.
+                if ($identitasBerubah) {
+                    foreach ($prospect->sprMenungguMaterai() as $spr) {
+                        if ($spr->resetTtdKonsumen('Nama/NIK konsumen diubah Marketing')) {
+                            $ttdDireset[] = $spr->nomor_display;
+                        }
+                    }
+                }
             } else {
                 if ($this->fotoKtp) {
                     $payload['foto_ktp'] = FileOptimizer::storeOptimized($this->fotoKtp, 'prospect-ktp');
@@ -695,9 +742,20 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
                     'nomor_telepon' => $hp,
                 ]);
             }
+
+            return ['direset' => $ttdDireset];
         });
 
+        if (isset($hasil['terkunci'])) {
+            $this->tolakKarenaBermaterai($hasil['terkunci']);
+
+            return;
+        }
+
         $msg = $this->editId ? 'Data konsumen berhasil diperbarui.' : 'Data konsumen berhasil ditambahkan.';
+        if ($hasil['direset'] !== []) {
+            $msg .= ' Tanda tangan konsumen di SPR #'.implode(', #', $hasil['direset']).' direset, kirim link TTD baru.';
+        }
         session()->flash('toast', $msg);
         $this->redirect(route('dbos.database.index'), navigate: true);
     }
@@ -725,6 +783,30 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
     </div>
 
     <form wire:submit="save" class="space-y-4">
+
+        @if ($sprBermaterai)
+            <div class="flex gap-3 rounded-2xl border-2 border-zinc-300 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-900">
+                <flux:icon.lock-closed class="size-5 shrink-0 text-zinc-500" />
+                <div>
+                    <p class="text-sm font-bold text-zinc-900 dark:text-white">{{ __('Data konsumen terkunci') }}</p>
+                    <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                        {{ __('Data ini sudah tercetak di SPR #:nomor yang ber-e-Materai, jadi tidak bisa diubah lagi.', ['nomor' => $sprBermaterai]) }}
+                    </p>
+                </div>
+            </div>
+        @elseif ($sprSudahTtd !== [])
+            <div class="flex gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+                <flux:icon.exclamation-triangle class="size-5 shrink-0 text-amber-600" />
+                <div>
+                    <p class="text-sm font-bold text-amber-900 dark:text-amber-100">{{ __('Konsumen sudah tanda tangan SPR') }}</p>
+                    <p class="mt-1 text-xs text-amber-800 dark:text-amber-200">
+                        {{ __('Kalau Nama Lengkap atau NIK diubah, tanda tangan di SPR #:nomor otomatis direset dan konsumen perlu tanda tangan ulang lewat link baru.', ['nomor' => implode(', #', $sprSudahTtd)]) }}
+                    </p>
+                </div>
+            </div>
+        @endif
+
+        <fieldset @disabled($sprBermaterai) class="min-w-0 space-y-4 disabled:opacity-60">
 
         {{-- ============== SECTION 1: MULAI DARI KTP (OCR) ============== --}}
         <div class="overflow-hidden rounded-2xl border-2 border-orange-200 bg-linear-to-br from-orange-50 to-amber-50 shadow-sm dark:border-orange-900/50 dark:from-orange-950/30 dark:to-amber-950/30">
@@ -1391,19 +1473,23 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
             </div>
         </div>
 
+        </fieldset>
+
         {{-- ACTIONS --}}
-        <div class="grid grid-cols-2 gap-3 pt-2">
+        <div @class(['grid gap-3 pt-2', 'grid-cols-2' => ! $sprBermaterai])>
             <a href="{{ route('dbos.database.index') }}" wire:navigate
                class="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white text-sm font-semibold text-zinc-700 active:scale-95 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
                 <flux:icon.arrow-left class="size-4" />
-                {{ __('Batal') }}
+                {{ $sprBermaterai ? __('Kembali') : __('Batal') }}
             </a>
+            @unless ($sprBermaterai)
             <button type="submit"
                     class="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-orange-600 text-sm font-semibold text-white shadow active:scale-95">
                 <flux:icon.bookmark class="size-4" />
                 <span wire:loading.remove wire:target="save">{{ __('Simpan Data') }}</span>
                 <span wire:loading wire:target="save">{{ __('Menyimpan...') }}</span>
             </button>
+            @endunless
         </div>
 
     </form>

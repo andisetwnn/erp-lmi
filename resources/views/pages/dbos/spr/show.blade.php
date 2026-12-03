@@ -167,6 +167,25 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
         $this->generateSigningLink();
     }
 
+    /** Marketing membatalkan TTD konsumen (mis. data konsumen salah) selama e-Materai belum ditempel. */
+    public function resetTtdKonsumen(): void
+    {
+        if ($this->spr->sales_id !== Auth::guard('sales')->id()) {
+            abort(403);
+        }
+
+        if (! $this->spr->resetTtdKonsumen('Direset Marketing dari DBOS')) {
+            $this->spr->refresh();
+            Flux::modal('reset-ttd-konsumen')->close();
+            Flux::toast(variant: 'warning', text: 'Tanda tangan tidak bisa direset lagi karena e-Materai sudah ditempel Keuangan.');
+
+            return;
+        }
+
+        Flux::modal('reset-ttd-konsumen')->close();
+        Flux::toast(variant: 'success', text: 'Tanda tangan konsumen direset. Betulkan datanya bila perlu, lalu buat link TTD baru.');
+    }
+
     public function getSigningUrlProperty(): ?string
     {
         return $this->spr->konsumen_signing_link_hash
@@ -597,6 +616,45 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
                         </dd>
                     </div>
                 </div>
+
+                @if ($spr->bisaResetTtdKonsumen())
+                    <div class="border-t border-zinc-100 px-4 py-3 dark:border-zinc-800">
+                        <p class="text-[11px] text-zinc-500">
+                            {{ __('Ada data konsumen yang salah? Selama e-Materai belum ditempel, data masih bisa diubah dan tanda tangan bisa direset supaya konsumen tanda tangan ulang.') }}
+                        </p>
+                        <div class="mt-2 grid grid-cols-2 gap-2">
+                            <a href="{{ route('dbos.database.edit', $spr->prospect_customer_id) }}" wire:navigate
+                               class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white py-2 text-xs font-semibold text-zinc-700 active:scale-95 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                                <flux:icon.pencil class="size-3.5" />
+                                {{ __('Ubah Data Konsumen') }}
+                            </a>
+                            <flux:modal.trigger name="reset-ttd-konsumen">
+                                <button type="button"
+                                        class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-white py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 active:scale-95 dark:border-amber-800 dark:bg-zinc-900 dark:text-amber-300">
+                                    <flux:icon.arrow-uturn-left class="size-3.5" />
+                                    {{ __('Reset Tanda Tangan') }}
+                                </button>
+                            </flux:modal.trigger>
+                        </div>
+                    </div>
+
+                    <flux:modal name="reset-ttd-konsumen" class="md:w-md">
+                        <div class="space-y-4">
+                            <div>
+                                <flux:heading size="lg">{{ __('Reset tanda tangan konsumen?') }}</flux:heading>
+                                <flux:text class="mt-2 text-sm">
+                                    {{ __('Tanda tangan :nama di SPR #:nomor dibatalkan. Setelah itu betulkan data konsumen bila perlu, lalu kirim link TTD baru supaya konsumen tanda tangan ulang.', ['nama' => $prospect?->nama_lengkap, 'nomor' => $spr->nomor_display]) }}
+                                </flux:text>
+                            </div>
+                            <div class="flex justify-end gap-2">
+                                <flux:modal.close>
+                                    <flux:button variant="filled" type="button">{{ __('Batal') }}</flux:button>
+                                </flux:modal.close>
+                                <flux:button variant="danger" type="button" wire:click="resetTtdKonsumen">{{ __('Reset Tanda Tangan') }}</flux:button>
+                            </div>
+                        </div>
+                    </flux:modal>
+                @endif
             </div>
         @elseif (($spr->isReadyForKonsumenSigning() && $kurangTtd === []) || $spr->hasActiveSigningLink())
             {{-- Siap generate link atau link aktif --}}

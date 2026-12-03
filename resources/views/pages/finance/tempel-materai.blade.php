@@ -6,6 +6,8 @@ use App\Support\BusinessActivityLogger;
 use App\Support\FileOptimizer;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -103,21 +105,38 @@ new #[Title('e-Materai')] class extends Component
             'materaiFile.max' => 'Ukuran maksimum 5 MB.',
         ]);
 
-        $spr = Spr::findOrFail($this->materaiSprId);
-        if ($spr->materai_stamped_at) {
-            Flux::toast(variant: 'warning', text: 'Materai sudah pernah di-upload untuk SPR ini.');
+        $path = FileOptimizer::storeOptimized($this->materaiFile, 'spr-materai');
+
+        // Dicek ulang di dalam kunci: TTD konsumen bisa direset Marketing selagi jendela unggah terbuka.
+        $penolakan = DB::transaction(function () use ($path) {
+            $spr = Spr::lockForUpdate()->findOrFail($this->materaiSprId);
+
+            if ($spr->materai_stamped_at) {
+                return 'Materai sudah pernah di-upload untuk SPR ini.';
+            }
+            if (! $spr->konsumen_signed_at) {
+                return 'Tanda tangan konsumen baru saja direset Marketing. Tunggu konsumen tanda tangan ulang, lalu unduh PDF terbaru.';
+            }
+
+            $now = now();
+            $spr->update([
+                'materai_stamped_at' => $now,
+                'materai_by_user_id' => Auth::id(),
+                'materai_file_path' => $path,
+                'spr_finalized_at' => $now,
+            ]);
+
+            return null;
+        });
+
+        if ($penolakan) {
+            Storage::disk('public')->delete($path);
+            Flux::toast(variant: 'warning', text: $penolakan);
+
             return;
         }
 
-        $path = FileOptimizer::storeOptimized($this->materaiFile, 'spr-materai');
-
-        $now = now();
-        $spr->update([
-            'materai_stamped_at' => $now,
-            'materai_by_user_id' => Auth::id(),
-            'materai_file_path' => $path,
-            'spr_finalized_at' => $now,
-        ]);
+        $spr = Spr::findOrFail($this->materaiSprId);
 
         $spr->load('prospectCustomer');
         BusinessActivityLogger::materaiStamped($spr);

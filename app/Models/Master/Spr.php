@@ -4,6 +4,7 @@ namespace App\Models\Master;
 
 use App\Models\User;
 use App\Observers\SprObserver;
+use App\Support\BusinessActivityLogger;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -502,6 +503,50 @@ class Spr extends Model
             && $this->konsumen_signing_link_expires_at !== null
             && $this->konsumen_signing_link_expires_at->isFuture()
             && $this->konsumen_signed_at === null;
+    }
+
+    /** TTD konsumen masih boleh direset selama e-Materai belum ditempel. */
+    public function bisaResetTtdKonsumen(): bool
+    {
+        return $this->konsumen_signed_at !== null
+            && $this->materai_stamped_at === null
+            && in_array($this->status, ['submitted', 'approved'], true);
+    }
+
+    /**
+     * Batalkan TTD konsumen supaya konsumen tanda tangan ulang lewat link baru.
+     * Gambar TTD lama tetap disimpan sebagai jejak, hanya rujukannya yang dilepas.
+     */
+    public function resetTtdKonsumen(string $sebab): bool
+    {
+        $ttdLama = DB::transaction(function () {
+            $spr = self::query()->lockForUpdate()->find($this->id);
+
+            if (! $spr?->bisaResetTtdKonsumen()) {
+                return null;
+            }
+
+            $ttdLama = ['signed_at' => $spr->konsumen_signed_at, 'path' => $spr->konsumen_ttd_path];
+
+            $spr->update([
+                'konsumen_signed_at' => null,
+                'konsumen_ttd_path' => null,
+                'konsumen_signing_link_hash' => null,
+                'konsumen_signing_link_expires_at' => null,
+            ]);
+
+            return $ttdLama;
+        });
+
+        $this->refresh();
+
+        if ($ttdLama === null) {
+            return false;
+        }
+
+        BusinessActivityLogger::ttdKonsumenDireset($this, $sebab, $ttdLama['signed_at'], $ttdLama['path']);
+
+        return true;
     }
 
     /** Generate hash token 40 karakter unik untuk signing link. */

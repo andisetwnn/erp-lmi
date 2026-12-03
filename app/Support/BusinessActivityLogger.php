@@ -14,6 +14,7 @@ use App\Models\Master\Spr;
 use App\Models\Master\SprRealisasiPembayaran;
 use App\Models\Master\TipeRumah;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -39,6 +40,7 @@ class BusinessActivityLogger
         'spr.switched' => 'Pindah Kavling',
         'spr.swapped' => 'Swap Kavling (2 SPR)',
         'konsumen.signed' => 'Konsumen Tanda Tangan',
+        'konsumen.ttd_direset' => 'TTD Konsumen Direset',
         // Keuangan
         'utj.verified' => 'UTJ Diverifikasi',
         'realisasi.created' => 'Realisasi Pembayaran',
@@ -317,6 +319,28 @@ class BusinessActivityLogger
                 'signed_at' => now()->toIso8601String(),
             ])
             ->log("Konsumen {$customer} tanda tangan SPR #{$spr->nomor_display}");
+    }
+
+    /**
+     * TTD konsumen dibatalkan sebelum e-Materai — konsumen perlu tanda tangan ulang.
+     * Rujukan gambar TTD lama disimpan di properties sebagai jejak.
+     */
+    public static function ttdKonsumenDireset(Spr $spr, string $sebab, ?CarbonInterface $ditandatanganiPada, ?string $ttdLama): void
+    {
+        $customer = $spr->prospectCustomer?->nama_lengkap ?? '—';
+
+        activity('penjualan')
+            ->causedBy(self::causer())
+            ->performedOn($spr)
+            ->event('konsumen.ttd_direset')
+            ->withProperties([
+                'nomor_spr' => $spr->nomor_spr,
+                'customer' => $customer,
+                'sebab' => $sebab,
+                'ditandatangani_pada' => $ditandatanganiPada?->toIso8601String(),
+                'ttd_lama' => $ttdLama,
+            ])
+            ->log("TTD konsumen SPR #{$spr->nomor_display} direset · {$customer} — {$sebab}");
     }
 
     /**
