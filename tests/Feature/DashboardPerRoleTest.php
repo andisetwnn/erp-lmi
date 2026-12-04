@@ -40,7 +40,7 @@ it('mengarahkan tiap role ke dashboardnya sendiri', function (string $role, stri
     ['admin-kpr', 'dashboard.kpr'],
     ['admin-sales', 'dashboard.sales'],
     ['admin-teknik', 'dashboard.teknik'],
-    ['admin-legal', 'perizinan.sertifikat.index'],
+    ['admin-legal', 'dashboard.legal'],
     ['super-admin', 'dashboard.executive'],
 ]);
 
@@ -48,7 +48,7 @@ it('merender dashboard baru tanpa error', function (string $dashboard) {
     $this->actingAs(userDenganRole('super-admin'));
 
     expect(Livewire::test("pages::dashboard.$dashboard")->html())->toContain('Dashboard');
-})->with(['kpr', 'sales', 'teknik']);
+})->with(['kpr', 'sales', 'teknik', 'legal']);
 
 it('tidak menampilkan angka keuangan di dashboard teknik', function () {
     $this->actingAs(userDenganRole('admin-teknik'));
@@ -114,7 +114,7 @@ it('membedakan progres belum dicatat dari unit yang belum dibangun', function ()
 it('menolak akses dashboard milik role lain lewat URL langsung', function (string $role, array $bolehkan) {
     $this->actingAs(userDenganRole($role));
 
-    foreach (['executive', 'pm', 'finance', 'direksi', 'kpr', 'sales', 'teknik'] as $d) {
+    foreach (['executive', 'pm', 'finance', 'direksi', 'kpr', 'sales', 'teknik', 'legal'] as $d) {
         $status = $this->get(route("dashboard.$d"))->getStatusCode();
 
         in_array($d, $bolehkan, true)
@@ -123,6 +123,7 @@ it('menolak akses dashboard milik role lain lewat URL langsung', function (strin
     }
 })->with([
     ['admin-teknik', ['teknik']],
+    ['admin-legal', ['legal']],
     ['admin-sales', ['sales']],
     ['admin-kpr', ['kpr']],
     ['finance', ['finance']],
@@ -133,7 +134,7 @@ it('menolak akses dashboard milik role lain lewat URL langsung', function (strin
 it('mengizinkan super admin membuka seluruh dashboard', function () {
     $this->actingAs(userDenganRole('super-admin'));
 
-    foreach (['executive', 'pm', 'finance', 'direksi', 'kpr', 'sales', 'teknik'] as $d) {
+    foreach (['executive', 'pm', 'finance', 'direksi', 'kpr', 'sales', 'teknik', 'legal'] as $d) {
         $this->get(route("dashboard.$d"))->assertOk();
     }
 });

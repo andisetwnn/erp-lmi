@@ -90,8 +90,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             $user->hasRole('admin-kpr') => route('dashboard.kpr'),
             $user->hasRole('admin-sales') => route('dashboard.sales'),
             $user->hasRole('admin-teknik') => route('dashboard.teknik'),
-            // Admin Legal belum punya dashboard; executive terkunci untuk super-admin.
-            $user->hasRole('admin-legal') => route('perizinan.sertifikat.index'),
+            $user->hasRole('admin-legal') => route('dashboard.legal'),
             default => route('dashboard.executive'), // super-admin & sisanya
         });
     })->name('dashboard');
@@ -120,6 +119,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::middleware('role:admin-teknik|super-admin')->group(function () {
         Route::livewire('dashboard/teknik', 'pages::dashboard.teknik')->name('dashboard.teknik');
+    });
+    Route::middleware('role:admin-legal|super-admin')->group(function () {
+        Route::livewire('dashboard/legal', 'pages::dashboard.legal')->name('dashboard.legal');
     });
 
     // USER AKSES — kelola user & role sistem pusat (super-admin)

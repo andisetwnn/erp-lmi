@@ -26,6 +26,51 @@ use Spatie\Activitylog\Models\Activity;
 class SertifikatService
 {
     /**
+     * Posisi dokumen legal unit: kode => [judul, keterangan, warna].
+     *
+     * Dipakai bersama kartu Data Sertifikat dan Dashboard Legal, supaya angka
+     * yang sama tidak pernah dihitung dengan dua rumus berbeda.
+     */
+    public const TAHAP_UNIT = [
+        'belum_pbg' => ['Belum PBG', 'izin bangun', 'zinc'],
+        'belum_sertifikat' => ['Belum sertifikat', 'NIB kosong', 'zinc'],
+        'akad_belum_sertifikat' => ['Sudah akad', 'belum sertifikat', 'rose'],
+        'akad_belum_ajb' => ['Sudah akad', 'belum AJB', 'amber'],
+        'ajb_belum_balik_nama' => ['Sudah AJB', 'belum balik nama', 'amber'],
+        'balik_nama' => ['Sudah balik nama', 'atas nama konsumen', 'emerald'],
+    ];
+
+    /** Saring query unit rumah ke satu posisi TAHAP_UNIT; kode tak dikenal = tanpa saringan. */
+    public function saringTahap(Builder $q, string $kode): Builder
+    {
+        $terbit = fn ($s) => $s->where(fn ($x) => $x->whereNotNull('nomor_sertifikat')->orWhereNotNull('nib'));
+        $ajb = fn ($s) => $s->where(fn ($x) => $x->whereNotNull('ajb_tanggal')->orWhereNotNull('ajb_nomor'));
+        $akad = fn ($s) => $s->where('spr.status', 'akad');
+
+        return match ($kode) {
+            'belum_pbg' => $q->whereDoesntHave('sertifikat', fn ($s) => $s->whereNotNull('pbg_nomor')),
+            'belum_sertifikat' => $q->whereDoesntHave('sertifikat', $terbit),
+            'akad_belum_sertifikat' => $q->whereDoesntHave('sertifikat', $terbit)->whereHas('sprAktif', $akad),
+            'akad_belum_ajb' => $q->whereDoesntHave('sertifikat', $ajb)->whereHas('sprAktif', $akad),
+            'ajb_belum_balik_nama' => $q->whereHas('sertifikat', fn ($s) => $ajb($s)->whereNull('balik_nama_tanggal')),
+            'balik_nama' => $q->whereHas('sertifikat', fn ($s) => $s->whereNotNull('balik_nama_tanggal')),
+            default => $q,
+        };
+    }
+
+    /**
+     * Jumlah unit per posisi TAHAP_UNIT dari query unit yang diberikan.
+     *
+     * @return array<string, int>
+     */
+    public function hitungTahap(Builder $dasar): array
+    {
+        return collect(self::TAHAP_UNIT)
+            ->map(fn ($info, string $kode) => $this->saringTahap(clone $dasar, $kode)->count())
+            ->all();
+    }
+
+    /**
      * Nomor berikutnya, mis. "12/GA/P.SERT/09/2026".
      * Urutan direset tiap bulan per proyek, mengikuti pola surat yang dipakai
      * Rencana Akad supaya arsip suratnya seragam.

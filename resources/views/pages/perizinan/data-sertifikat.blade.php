@@ -7,6 +7,7 @@ use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
 use App\Models\Master\Sertifikat;
 use App\Models\Master\Spr;
+use App\Services\SertifikatService;
 use App\Support\BusinessActivityLogger;
 use App\Support\ProyekAktif;
 use Flux\Flux;
@@ -43,7 +44,8 @@ new #[Title('Data Sertifikat')] class extends Component
 
     public string $filterNotaris = '';
 
-    /** Kode RINGKASAN yang sedang menyaring tabel; kosong = semua unit. */
+    /** Kode RINGKASAN yang sedang menyaring tabel; kosong = semua unit. Bisa dibuka langsung dari kartu Dashboard Legal. */
+    #[Url(as: 'tahap', except: '')]
     public string $tahap = '';
 
     public string $perPage = '50';
@@ -83,14 +85,7 @@ new #[Title('Data Sertifikat')] class extends Component
     ];
 
     /** Kartu ringkasan: kode => [judul, keterangan, warna]. Klik untuk menyaring. */
-    public const RINGKASAN = [
-        'belum_pbg' => ['Belum PBG', 'izin bangun', 'zinc'],
-        'belum_sertifikat' => ['Belum sertifikat', 'NIB kosong', 'zinc'],
-        'akad_belum_sertifikat' => ['Sudah akad', 'belum sertifikat', 'rose'],
-        'akad_belum_ajb' => ['Sudah akad', 'belum AJB', 'amber'],
-        'ajb_belum_balik_nama' => ['Sudah AJB', 'belum balik nama', 'amber'],
-        'balik_nama' => ['Sudah balik nama', 'atas nama konsumen', 'emerald'],
-    ];
+    public const RINGKASAN = SertifikatService::TAHAP_UNIT;
 
     public function mount(): void
     {
@@ -425,19 +420,7 @@ new #[Title('Data Sertifikat')] class extends Component
 
     private function terapkanTahap(Builder $q, string $kode): Builder
     {
-        $terbit = fn ($s) => $s->where(fn ($x) => $x->whereNotNull('nomor_sertifikat')->orWhereNotNull('nib'));
-        $ajb = fn ($s) => $s->where(fn ($x) => $x->whereNotNull('ajb_tanggal')->orWhereNotNull('ajb_nomor'));
-        $akad = fn ($s) => $s->where('spr.status', 'akad');
-
-        return match ($kode) {
-            'belum_pbg' => $q->whereDoesntHave('sertifikat', fn ($s) => $s->whereNotNull('pbg_nomor')),
-            'belum_sertifikat' => $q->whereDoesntHave('sertifikat', $terbit),
-            'akad_belum_sertifikat' => $q->whereDoesntHave('sertifikat', $terbit)->whereHas('sprAktif', $akad),
-            'akad_belum_ajb' => $q->whereDoesntHave('sertifikat', $ajb)->whereHas('sprAktif', $akad),
-            'ajb_belum_balik_nama' => $q->whereHas('sertifikat', fn ($s) => $ajb($s)->whereNull('balik_nama_tanggal')),
-            'balik_nama' => $q->whereHas('sertifikat', fn ($s) => $s->whereNotNull('balik_nama_tanggal')),
-            default => $q,
-        };
+        return app(SertifikatService::class)->saringTahap($q, $kode);
     }
 
     /** @return array<string, callable> */
@@ -486,9 +469,7 @@ new #[Title('Data Sertifikat')] class extends Component
 
         return [
             'units' => $q->paginate((int) $this->perPage),
-            'ringkasan' => collect(self::RINGKASAN)
-                ->map(fn ($info, $kode) => $this->terapkanTahap(clone $dasar, $kode)->count())
-                ->all(),
+            'ringkasan' => app(SertifikatService::class)->hitungTahap($dasar),
             'notarisList' => Sertifikat::whereHas('rumah', fn ($r) => $r->where('proyek_id', $this->proyekId))
                 ->whereNotNull('ppat')->distinct()->orderBy('ppat')->pluck('ppat'),
         ];

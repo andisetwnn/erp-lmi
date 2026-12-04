@@ -14,6 +14,7 @@
         'kpr' => ['label' => 'Admin KPR', 'route' => 'dashboard.kpr', 'untuk' => 'Pemberkasan KPR'],
         'sales' => ['label' => 'Admin Sales', 'route' => 'dashboard.sales', 'untuk' => 'SPR & biaya tambahan'],
         'teknik' => ['label' => 'Admin Teknik', 'route' => 'dashboard.teknik', 'untuk' => 'Progres bangunan'],
+        'legal' => ['label' => 'Admin Legal', 'route' => 'dashboard.legal', 'untuk' => 'Sertifikat & dokumen legal'],
     ];
     $aktif = $daftar[$current] ?? null;
 @endphp
