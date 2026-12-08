@@ -23,7 +23,8 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
-new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends Component {
+new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends Component
+{
     use WithFileUploads;
 
     public ?int $editId = null;
@@ -84,7 +85,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
 
     public ?string $rekeningAtasNama = null;
 
-    // Kontak Darurat — default 2 row kosong (min ProspectCustomer::MIN_KONTAK_DARURAT untuk FINISH)
+    // Kontak Darurat — default 2 row kosong (min ProspectCustomer::MIN_KONTAK_DARURAT sebelum TTD konsumen)
     public array $kontakDarurat = [
         ['nama' => '', 'hubungan' => '', 'nomor_telepon' => ''],
         ['nama' => '', 'hubungan' => '', 'nomor_telepon' => ''],
@@ -172,7 +173,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
             $this->sprBermaterai = $p->sprBermaterai()?->nomor_display;
             $this->sprSudahTtd = $p->sprMenungguMaterai()->map(fn ($spr) => $spr->nomor_display)->all();
 
-            // Load kontak darurat — minimal sebanyak syarat FINISH (kalau kurang, pad dengan baris kosong)
+            // Load kontak darurat — minimal sebanyak syarat TTD konsumen (kalau kurang, pad dengan baris kosong)
             $existing = $p->kontakDarurat->map(fn ($k) => [
                 'nama' => $k->nama,
                 'hubungan' => $k->hubungan,
@@ -258,14 +259,18 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
     // ============= KONTAK DARURAT REPEATER =============
     public function addKontakDarurat(): void
     {
-        if (count($this->kontakDarurat) >= 5) return; // batas wajar
+        if (count($this->kontakDarurat) >= 5) {
+            return;
+        } // batas wajar
         $this->kontakDarurat[] = ['nama' => '', 'hubungan' => '', 'nomor_telepon' => ''];
     }
 
     public function removeKontakDarurat(int $i): void
     {
         // Min 2 row, jangan hapus kalau cuma 2 (pertahankan minimal)
-        if (count($this->kontakDarurat) <= 2) return;
+        if (count($this->kontakDarurat) <= 2) {
+            return;
+        }
         unset($this->kontakDarurat[$i]);
         $this->kontakDarurat = array_values($this->kontakDarurat);
     }
@@ -293,7 +298,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
         if (! str_ends_with($key, '.nomor_telepon')) {
             return;
         }
-        [$index, ] = explode('.', $key);
+        [$index] = explode('.', $key);
         $clean = PhoneNumber::sanitize($value);
         if ($clean !== ($this->kontakDarurat[$index]['nomor_telepon'] ?? null)) {
             $this->kontakDarurat[$index]['nomor_telepon'] = $clean ?? '';
@@ -337,7 +342,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
             $this->validate([
                 'fotoKtp' => ['required', 'image', 'max:4096'],
             ]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return;
         }
 
@@ -346,7 +351,9 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
 
     public function runOcr(): void
     {
-        if (! $this->fotoKtp) return;
+        if (! $this->fotoKtp) {
+            return;
+        }
 
         $this->ocrRunning = true;
         $this->ocrMessage = null;
@@ -360,6 +367,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
             if (! $result['ok']) {
                 $this->ocrMessage = $result['error'] ?? 'OCR gagal.';
                 $this->ocrMessageType = 'error';
+
                 return;
             }
 
@@ -391,7 +399,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
                         $this->tanggalLahir = $parts[2].'-'.$parts[1].'-'.$parts[0];
                         $filled[] = 'Tgl Lahir';
                     }
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                     // skip kalau format aneh
                 }
             }
@@ -488,7 +496,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
                 $this->ocrMessage = 'OCR berhasil dijalankan. Data terkait telah terisi sebelumnya, mohon diverifikasi kembali.';
                 $this->ocrMessageType = 'warning';
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->ocrMessage = 'Gagal memproses KTP: '.$e->getMessage();
             $this->ocrMessageType = 'error';
         } finally {
@@ -507,6 +515,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
         if (! $this->editId) {
             $this->fotoKtp = null;
             $this->fotoKtpPath = null;
+
             return;
         }
 
@@ -545,13 +554,29 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
 
     public function save(): void
     {
+        // NIK sering diketik/ditempel dengan spasi pemisah — yang disimpan angkanya saja.
+        $this->nik = filled($this->nik) ? preg_replace('/\s+/', '', $this->nik) : null;
+
         $validated = $this->validate([
             'proyekId' => ['required', 'exists:proyek,id'],
             'namaLengkap' => ['required', 'string', 'max:255', 'not_regex:/[\/&]/'],
             'hp' => ['required', 'string', 'min:7', 'max:20', 'regex:/^[0-9]+$/'],
             'hp_2' => ['nullable', 'string', 'min:7', 'max:20', 'regex:/^[0-9]+$/'],
             'sumber' => ['required', 'string', 'max:255'],
-            'nik' => ['nullable', 'string', 'max:32'],
+            'nik' => ['nullable', 'digits:16', function (string $attribute, mixed $value, Closure $fail) {
+                // Satu konsumen satu data per sales: NIK yang sama di data milik sales ini berarti
+                // orangnya sudah tercatat — buka data itu, jangan buat baru. Data yang sudah
+                // diarsip tidak dihitung, jadi duplikat lama cukup diarsipkan.
+                $lama = ProspectCustomer::where('sales_id', Auth::guard('sales')->id())
+                    ->where('nik', $value)
+                    ->where('status', '!=', 'archive')
+                    ->when($this->editId, fn ($q) => $q->whereKeyNot($this->editId))
+                    ->first(['id', 'nama_lengkap']);
+
+                if ($lama) {
+                    $fail("NIK ini sudah terdaftar di data Anda atas nama {$lama->nama_lengkap}. Pakai data itu, atau arsipkan salah satunya.");
+                }
+            }],
             'npwp' => ['nullable', 'string', 'max:32'],
             'fotoKtp' => ['nullable', 'image', 'max:4096'],
             'tempatKerjaId' => $this->tempatKerjaId === ProspectCustomer::TEMPAT_KERJA_MENYUSUL
@@ -579,6 +604,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
             'namaLengkap.not_regex' => 'Isi satu nama sesuai KTP, tanpa tanda / atau &. Pasangan dicatat di Kontak Darurat (hubungan: Pasangan).',
             'hp.regex' => 'Nomor HP hanya boleh angka (tanpa spasi, +, atau tanda lain).',
             'hp_2.regex' => 'Nomor HP 2 hanya boleh angka.',
+            'nik.digits' => 'NIK harus 16 digit angka, sesuai KTP.',
             'biDbr.between' => 'DBR harus antara 0 dan 100 persen.',
             'kontakDarurat.*.nomor_telepon.regex' => 'Nomor telepon kontak darurat hanya boleh angka.',
         ], [
@@ -607,8 +633,13 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
 
         $normalizeHp = function (string $hp): string {
             $hp = preg_replace('/[^0-9]/', '', $hp);
-            if (str_starts_with($hp, '0')) return '62'.substr($hp, 1);
-            if (! str_starts_with($hp, '62')) return '62'.$hp;
+            if (str_starts_with($hp, '0')) {
+                return '62'.substr($hp, 1);
+            }
+            if (! str_starts_with($hp, '62')) {
+                return '62'.$hp;
+            }
+
             return $hp;
         };
 
@@ -1341,7 +1372,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
                 <div class="flex flex-1 items-center gap-2">
                     <h2 class="text-sm font-bold text-zinc-900 dark:text-white">{{ __('Kontak Darurat') }}</h2>
                     <span class="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
-                        {{ __('Min :n untuk FINISH', ['n' => \App\Models\Master\ProspectCustomer::MIN_KONTAK_DARURAT]) }}
+                        {{ __('Min :n sebelum TTD konsumen', ['n' => \App\Models\Master\ProspectCustomer::MIN_KONTAK_DARURAT]) }}
                     </span>
                 </div>
             </div>

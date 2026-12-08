@@ -4,7 +4,8 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Cara Kerja'), Layout('layouts.dbos')] class extends Component {
+new #[Title('Cara Kerja'), Layout('layouts.dbos')] class extends Component
+{
     //
 }; ?>
 
@@ -284,6 +285,9 @@ new #[Title('Cara Kerja'), Layout('layouts.dbos')] class extends Component {
                 ['icon' => 'document-check', 'title' => 'e-Materai Paling Akhir', 'desc' => 'e-Materai ditempel Keuangan SETELAH semua tanda tangan lengkap (Sales, Keuangan, PM, Konsumen). Tidak boleh dibubuhkan lebih awal karena akan invalid.'],
                 ['icon' => 'pencil-square', 'title' => 'Data Konsumen Bisa Dibetulkan Sebelum e-Materai', 'desc' => 'Selama e-Materai belum ditempel, data konsumen masih bisa diubah dan tanda tangan konsumen bisa direset dari detail SPR. Jika Nama atau NIK diubah setelah konsumen tanda tangan, tanda tangannya otomatis direset — kirim link TTD baru. Setelah e-Materai ditempel, data konsumen terkunci.'],
                 ['icon' => 'user', 'title' => 'Satu Nama Pemesan sesuai KTP', 'desc' => 'Isi Nama Lengkap satu orang sesuai KTP, tanpa tanda / atau &. Suami/istri dicatat di Kontak Darurat dengan hubungan Pasangan.'],
+                ['icon' => 'user', 'title' => 'NIK 16 Digit, Satu Konsumen Satu Data', 'desc' => 'NIK wajib 16 digit angka sesuai KTP. Jika NIK sudah ada di data Anda, buka data itu — jangan membuat data baru untuk orang yang sama.'],
+                ['icon' => 'lock-closed', 'title' => 'Satu Konsumen Satu SPR Berjalan', 'desc' => 'Konsumen yang SPR-nya belum akad tidak muncul di pilihan booking. Setelah SPR-nya akad atau dibatalkan, konsumen bisa dipesankan unit lain.'],
+                ['icon' => 'pencil-square', 'title' => 'Kontak Darurat Sebelum TTD', 'desc' => 'Kontak darurat (minimal 2) boleh menyusul saat booking, tetapi wajib lengkap sebelum link TTD konsumen dibuat — sama seperti data tempat kerja.'],
             ];
         @endphp
 

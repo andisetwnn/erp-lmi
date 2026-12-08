@@ -12,7 +12,8 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('DBOS Home'), Layout('layouts.dbos')] class extends Component {
+new #[Title('DBOS Home'), Layout('layouts.dbos')] class extends Component
+{
     public function with(): array
     {
         /** @var Sales $sales */
@@ -26,10 +27,10 @@ new #[Title('DBOS Home'), Layout('layouts.dbos')] class extends Component {
         // Greeting berdasarkan jam (WIB)
         $hour = (int) now()->format('H');
         $greeting = match (true) {
-            $hour >= 4 && $hour < 11  => __('Selamat Pagi'),
+            $hour >= 4 && $hour < 11 => __('Selamat Pagi'),
             $hour >= 11 && $hour < 15 => __('Selamat Siang'),
             $hour >= 15 && $hour < 18 => __('Selamat Sore'),
-            default                    => __('Selamat Malam'),
+            default => __('Selamat Malam'),
         };
 
         $today = Carbon::today();
@@ -54,10 +55,10 @@ new #[Title('DBOS Home'), Layout('layouts.dbos')] class extends Component {
             ->toArray();
 
         $prospectByStatus = [
-            'cold'    => $prospectCounts['cold']    ?? 0,
-            'warm'    => $prospectCounts['warm']    ?? 0,
-            'hot'     => $prospectCounts['hot']     ?? 0,
-            'finish'  => $prospectCounts['finish']  ?? 0,
+            'cold' => $prospectCounts['cold'] ?? 0,
+            'warm' => $prospectCounts['warm'] ?? 0,
+            'hot' => $prospectCounts['hot'] ?? 0,
+            'finish' => $prospectCounts['finish'] ?? 0,
             'archive' => $prospectCounts['archive'] ?? 0,
         ];
         // Total pipeline aktif (exclude archive — itu parking lot, bukan pipeline)
@@ -101,6 +102,7 @@ new #[Title('DBOS Home'), Layout('layouts.dbos')] class extends Component {
                 $a->stat_spr = $s['sukses'] ?? 0;
                 $a->stat_akad = $s['akad'] ?? 0;
                 $a->stat_total = $a->stat_booking + $a->stat_spr + $a->stat_akad;
+
                 return $a;
             })->sortByDesc('stat_total')->values();
 
@@ -132,12 +134,12 @@ new #[Title('DBOS Home'), Layout('layouts.dbos')] class extends Component {
             ];
         }
 
-        $sprTertahan = Spr::where('sales_id', $sales->id)->tertahanDataKantor()->pluck('id');
+        $sprTertahan = Spr::where('sales_id', $sales->id)->tertahanDataKonsumen()->pluck('id');
         if ($sprTertahan->isNotEmpty()) {
             $alerts[] = [
                 'level' => 'urgent',
                 'icon' => 'building-office',
-                'text' => $sprTertahan->count().' SPR belum bisa dikirim TTD: data tempat kerja belum lengkap.',
+                'text' => $sprTertahan->count().' SPR belum bisa dikirim TTD: data tempat kerja atau kontak darurat belum lengkap.',
                 'route' => $sprTertahan->count() === 1
                     ? route('dbos.spr.show', $sprTertahan->first())
                     : route('dbos.spr.index'),

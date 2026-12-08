@@ -1,9 +1,13 @@
 <?php
 
 use App\Models\Master\Booking;
+use App\Models\Master\PromoPenjualan;
+use App\Models\Master\ProspectCustomerKontakDarurat;
 use App\Models\Master\Spr;
+use App\Services\PromoPenjualanService;
 use App\Support\BusinessActivityLogger;
 use App\Support\FileOptimizer;
+use App\Support\SprJadwalTermin;
 use Flux\Flux;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -40,7 +44,8 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
     // Step 3 — Angsuran
     public string $jenisPembayaran = 'kpr';
 
-    public int $jumlahTerminUm = 1;
+    /** Bawaan KPR 4 termin (8 Des 2026): sales yang tidak mengubahnya dulu menghasilkan UM sekali bayar. */
+    public int $jumlahTerminUm = 4;
 
     public ?string $catatanAngsuran = null;
 
@@ -77,12 +82,14 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
         if ($this->booking->spr) {
             session()->flash('toast', 'Booking ini sudah punya SPR. Akan diarahkan ke detail.');
             $this->redirect(route('dbos.spr.show', $this->booking->spr->id), navigate: true);
+
             return;
         }
 
         if ($this->booking->status !== 'aktif' || $this->booking->isExpired()) {
             session()->flash('toast', 'Booking tidak aktif atau sudah lewat 24 jam, tidak bisa buat SPR.');
             $this->redirect(route('dbos.booking.index'), navigate: true);
+
             return;
         }
 
@@ -188,7 +195,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
      * terlewat atau salah nominal. Tanggal acuannya hari UTJ diunggah, yaitu
      * tanggal SPR. Komersial tidak dapat promo karena UTJ/UM-nya ke bank.
      *
-     * @return array{promo: \App\Models\Master\PromoPenjualan, potongan_utj: float, potongan_um: float, keterangan: string}|null
+     * @return array{promo: PromoPenjualan, potongan_utj: float, potongan_um: float, keterangan: string}|null
      */
     public function getPromoProperty(): ?array
     {
@@ -198,7 +205,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
             return null;
         }
 
-        return app(\App\Services\PromoPenjualanService::class)->untuk(
+        return app(PromoPenjualanService::class)->untuk(
             $rumah,
             $this->tanggalSpr,
             $this->booking->prospectCustomer?->tanggal_lahir,
@@ -209,7 +216,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
     }
 
     /** Promo yang berlaku tapi hanya untuk konsumen tertentu — sales wajib menjawab syaratnya. */
-    public function getPromoBersyaratProperty(): ?\App\Models\Master\PromoPenjualan
+    public function getPromoBersyaratProperty(): ?PromoPenjualan
     {
         $rumah = $this->booking?->rumah;
 
@@ -217,7 +224,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
             return null;
         }
 
-        $promo = app(\App\Services\PromoPenjualanService::class)->berlaku($rumah, $this->tanggalSpr);
+        $promo = app(PromoPenjualanService::class)->berlaku($rumah, $this->tanggalSpr);
 
         return $promo?->bersyarat() ? $promo : null;
     }
@@ -273,12 +280,12 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
         // Anchor jadwal termin pakai tanggal SPR (sementara — akan di-regenerate saat Finance
         // konfirmasi UTJ, anchor final = utj_tanggal_transaksi). Aturan: termin 1 = anchor+15 hari,
         // sisanya +1 bulan dari termin sebelumnya.
-        $anchor = \App\Support\SprJadwalTermin::toAnchor($this->tanggalSpr);
+        $anchor = SprJadwalTermin::toAnchor($this->tanggalSpr);
         $sisa = $this->sisaCicil;
         $perTermin = $jumlah > 0 ? round($sisa / $jumlah, 0) : 0;
 
         return $anchor
-            ? \App\Support\SprJadwalTermin::generate($anchor, $jumlah, $perTermin)
+            ? SprJadwalTermin::generate($anchor, $jumlah, $perTermin)
             : array_map(fn ($n) => ['urutan' => $n, 'tanggal' => null, 'jumlah' => $perTermin], range(1, $jumlah));
     }
 
@@ -297,7 +304,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
         $this->jumlahTerminUm = match ($this->jenisPembayaran) {
             'cash' => 0,
             'cash_bertahap' => 2,
-            'kpr' => 1,
+            'kpr' => 4,
             default => 1,
         };
 
@@ -338,6 +345,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
             1 => (function () {
                 // Tanggal SPR selalu hari ini (server-side), sales tidak boleh manipulasi
                 $this->tanggalSpr = now()->format('Y-m-d');
+
                 return $this->validate([
                     'catatanUmum' => ['nullable', 'string', 'max:1000'],
                 ]);
@@ -390,6 +398,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
                 heading: 'TTD belum terdaftar',
                 text: 'Anda belum mendaftarkan tanda tangan digital. Buka menu Profil → Tanda Tangan untuk mendaftar dulu.',
             );
+
             return;
         }
 
@@ -523,7 +532,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
         return [
             'jenisPembayaranOptions' => Spr::JENIS_PEMBAYARAN,
             'metodeUtjOptions' => Spr::METODE_UTJ,
-            'hubunganOptions' => \App\Models\Master\ProspectCustomerKontakDarurat::HUBUNGAN_OPTIONS,
+            'hubunganOptions' => ProspectCustomerKontakDarurat::HUBUNGAN_OPTIONS,
         ];
     }
 }; ?>

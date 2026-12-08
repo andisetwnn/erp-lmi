@@ -16,7 +16,8 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
-new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Component {
+new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Component
+{
     #[Url(as: 'p', except: 'bulan')]
     public string $periode = 'bulan';
 
@@ -40,7 +41,9 @@ new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Com
     public function dismissNotif(string $key): void
     {
         $pimpinan = Auth::guard('sales')->user();
-        if (! $pimpinan) return;
+        if (! $pimpinan) {
+            return;
+        }
 
         // Dismiss sampai besok pagi (auto-reappear besok)
         DismissedNotif::dismiss($pimpinan->id, $key, now()->addDay()->startOfDay());
@@ -153,6 +156,7 @@ new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Com
             $a->stat_akad = $b['akad'] ?? 0;
             $a->stat_total = $a->stat_booking + $a->stat_sukses + $a->stat_akad;
             $a->last_activity_at = isset($lastActivity[$a->id]) ? Carbon::parse($lastActivity[$a->id]) : null;
+
             return $a;
         })->sortByDesc('stat_total')->values();
 
@@ -173,6 +177,7 @@ new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Com
             if (! $last) {
                 return true;
             }
+
             return Carbon::parse($last)->lt($today->copy()->subDays(7));
         });
 
@@ -254,6 +259,7 @@ new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Com
                     ->count();
                 $r->booking_count = $bookingCount;
                 $r->conv_pct = $r->total > 0 ? round(($bookingCount / $r->total) * 100, 1) : 0;
+
                 return $r;
             });
 
@@ -267,6 +273,7 @@ new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Com
             ->toArray();
         $workload = $anggotaBawahanAktif->map(function ($a) use ($workloadRaw) {
             $a->workload_count = $workloadRaw[$a->id] ?? 0;
+
             return $a;
         })->sortByDesc('workload_count')->values();
         $workloadTotal = array_sum($workloadRaw);
@@ -279,6 +286,7 @@ new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Com
             if (! $b->prospectCustomer || ! $b->prospectCustomer->created_at) {
                 return null;
             }
+
             return $b->prospectCustomer->created_at->diffInDays($b->created_at);
         })->filter()->values();
         $avgTtc = $ttcDays->isNotEmpty() ? round($ttcDays->avg(), 1) : null;
@@ -344,13 +352,13 @@ new #[Title('Dashboard Pimpinan'), Layout('layouts.pimpinan')] class extends Com
             ->reverse()
             ->values();
 
-        $sprTertahanTim = Spr::whereIn('sales_id', $allBawahanIds)->tertahanDataKantor()->count();
+        $sprTertahanTim = Spr::whereIn('sales_id', $allBawahanIds)->tertahanDataKonsumen()->count();
         if ($sprTertahanTim > 0 && ! in_array('spr-data-kantor', $dismissedKeys)) {
             $checklist[] = [
                 'key' => 'spr-data-kantor',
                 'icon' => 'building-office',
                 'color' => 'amber',
-                'text' => 'Ingatkan anggota: '.$sprTertahanTim.' SPR belum bisa dikirim TTD, data tempat kerja belum lengkap',
+                'text' => 'Ingatkan anggota: '.$sprTertahanTim.' SPR belum bisa dikirim TTD, data tempat kerja atau kontak darurat belum lengkap',
                 'route' => route('dbos.pimpinan.spr.index'),
             ];
         }

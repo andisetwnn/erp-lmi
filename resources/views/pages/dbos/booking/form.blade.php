@@ -12,7 +12,8 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
+new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component
+{
     public Rumah $rumah;
 
     public ?int $selectedProspectId = null;
@@ -38,13 +39,13 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
     public function with(): array
     {
         // PROSPECT yg bisa di-booking: HANYA yg status = finish, milik sales itu, di proyek itu.
-        // Plus belum punya booking aktif (skip yg sudah dipakai untuk unit lain)
+        // Plus tidak sedang terikat booking berlaku atau SPR yang belum akad (lihat bebasDipesan).
         $prospects = $this->showPicker
             ? ProspectCustomer::query()
                 ->where('sales_id', Auth::guard('sales')->id())
                 ->where('proyek_id', $this->rumah->proyek_id)
                 ->where('status', 'finish')
-                ->whereDoesntHave('booking', fn ($q) => $q->masihBerlaku())
+                ->bebasDipesan()
                 ->when($this->searchProspect, function ($q) {
                     $term = '%'.$this->searchProspect.'%';
                     $q->where(function ($qq) use ($term) {
@@ -66,7 +67,7 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
             'availableCount' => ProspectCustomer::where('sales_id', Auth::guard('sales')->id())
                 ->where('proyek_id', $this->rumah->proyek_id)
                 ->where('status', 'finish')
-                ->whereDoesntHave('booking', fn ($q) => $q->masihBerlaku())
+                ->bebasDipesan()
                 ->count(),
         ];
     }
@@ -83,10 +84,12 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
         $p = ProspectCustomer::where('sales_id', Auth::guard('sales')->id())
             ->where('proyek_id', $this->rumah->proyek_id)
             ->where('status', 'finish')
+            ->bebasDipesan()
             ->find($prospectId);
 
         if (! $p) {
-            Flux::toast(variant: 'danger', text: 'Prospect tidak ditemukan atau tidak eligible.');
+            Flux::toast(variant: 'danger', text: 'Konsumen ini tidak bisa dipilih: masih punya booking atau SPR yang belum akad.');
+
             return;
         }
 
@@ -109,6 +112,7 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
     {
         if (! $this->selectedProspectId) {
             Flux::toast(variant: 'danger', text: 'Pilih prospect dulu.');
+
             return;
         }
 
@@ -120,11 +124,13 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
 
         if (! $prospect) {
             Flux::toast(variant: 'danger', heading: 'Gagal', text: 'Prospect tidak valid (mungkin status berubah). Refresh halaman.');
+
             return;
         }
 
         if ($prospect->bi_kol === null || $prospect->bi_dbr === null) {
             Flux::toast(variant: 'danger', heading: 'Gagal', text: 'BI Checking prospect belum lengkap.');
+
             return;
         }
 
@@ -150,6 +156,7 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
                     'id' => $this->rumah->proyek_id,
                     'blok' => $this->rumah->blok,
                 ]), navigate: true);
+
                 return;
             }
         }
@@ -164,7 +171,7 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
                     ->first();
 
                 if ($rumahLocked->status !== 'available') {
-                    throw new \RuntimeException('Unit ini sudah di-booking sales lain.');
+                    throw new RuntimeException('Unit ini sudah di-booking sales lain.');
                 }
 
                 // Cek prospect sudah punya booking aktif?
@@ -173,7 +180,13 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
                     ->lockForUpdate()
                     ->exists();
                 if ($existing) {
-                    throw new \RuntimeException('Prospect ini sudah punya booking aktif untuk unit lain.');
+                    throw new RuntimeException('Prospect ini sudah punya booking aktif untuk unit lain.');
+                }
+
+                // Satu konsumen satu SPR berjalan: dicek ulang di dalam transaksi, termasuk
+                // salinan data konsumen yang sama (NIK sama) milik sales lain.
+                if (! ProspectCustomer::whereKey($prospect->id)->bebasDipesan()->exists()) {
+                    throw new RuntimeException('Konsumen ini masih punya booking atau SPR yang belum akad.');
                 }
 
                 $tglBooking = now()->startOfDay();
@@ -200,12 +213,13 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
                     'changed_by_sales_id' => $salesId,
                 ]);
             });
-        } catch (\RuntimeException $e) {
+        } catch (RuntimeException $e) {
             Flux::toast(variant: 'danger', heading: 'Gagal', text: $e->getMessage());
             $this->redirect(route('dbos.booking.unit', [
                 'id' => $this->rumah->proyek_id,
                 'blok' => $this->rumah->blok,
             ]), navigate: true);
+
             return;
         }
 
@@ -436,6 +450,7 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component {
                     {{ __('Prospect milik Anda di') }} <span class="font-semibold">{{ $rumah->proyek?->nama_proyek }}</span>
                     · {{ __('status FINISH') }} · {{ __('belum booking') }}
                 </flux:subheading>
+                <p class="mt-1 text-[11px] text-zinc-500">{{ __('Konsumen yang SPR-nya belum akad tidak ditampilkan.') }}</p>
             </div>
 
             <flux:input wire:model.live.debounce.300ms="searchProspect" icon="magnifying-glass"

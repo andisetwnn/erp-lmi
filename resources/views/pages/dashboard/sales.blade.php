@@ -2,6 +2,7 @@
 
 use App\Models\Master\Rumah;
 use App\Models\Master\Spr;
+use App\Support\ProyekAktif;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
@@ -19,7 +20,7 @@ new #[Title('Dashboard')] class extends Component
 
     public function mount(): void
     {
-        $this->filterProyek = \App\Support\ProyekAktif::sinkron($this->filterProyek);
+        $this->filterProyek = ProyekAktif::sinkron($this->filterProyek);
     }
 
     #[On('active-proyek-changed')]
@@ -68,7 +69,7 @@ new #[Title('Dashboard')] class extends Component
             ->get(['id', 'blok', 'nomor_unit', 'biaya_tambahan']);
 
         // SPR yang belum bisa dikirim TTD; yang paling lama di atas.
-        $sprTertahan = $this->batasiProyek(Spr::tertahanDataKantor()->with(['rumah', 'prospectCustomer.tempatKerja', 'sales']))
+        $sprTertahan = $this->batasiProyek(Spr::tertahanDataKonsumen()->with(['rumah', 'prospectCustomer.tempatKerja', 'prospectCustomer.kontakDarurat', 'sales']))
             ->orderBy('tanggal_spr')->orderBy('id')
             ->get();
 
@@ -144,7 +145,7 @@ new #[Title('Dashboard')] class extends Component
                     <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">{{ $sprTertahan->count() }} SPR</span>
                 @endif
             </div>
-            <p class="mb-3 text-xs text-zinc-500">SPR yang belum bisa dikirim ke konsumen karena data tempat kerja belum lengkap.</p>
+            <p class="mb-3 text-xs text-zinc-500">SPR yang belum bisa dikirim ke konsumen karena data tempat kerja atau kontak darurat belum lengkap.</p>
 
             @if ($sprTertahan->isEmpty())
                 <div class="py-6 text-center text-sm text-zinc-500">Semua SPR berjalan datanya sudah lengkap.</div>

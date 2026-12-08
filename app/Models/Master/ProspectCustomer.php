@@ -12,8 +12,20 @@ class ProspectCustomer extends Model
 {
     protected $table = 'prospect_customer';
 
-    /** Jumlah kontak darurat minimal supaya prospect bisa naik ke FINISH. */
+    /**
+     * Jumlah kontak darurat minimal sebelum link TTD konsumen dibuat.
+     *
+     * Dulu syarat FINISH, sehingga ikut menahan booking. Sejak 8 Des 2026 boleh
+     * menyusul, seperti tempat kerja: yang dibutuhkan bank saat berkas KPR, bukan
+     * saat unit dipesan.
+     */
     public const MIN_KONTAK_DARURAT = 2;
+
+    /**
+     * Status SPR yang masih berjalan menuju akad. Selama konsumen punya SPR
+     * berstatus ini, ia tidak bisa dipesankan unit lain; sesudah akad atau batal, bisa lagi.
+     */
+    public const STATUS_SPR_BERJALAN = ['draft', 'submitted', 'approved'];
 
     /** Nilai pilihan "(Data Menyusul)" di dropdown perusahaan; bukan baris di master tempat kerja. */
     public const TEMPAT_KERJA_MENYUSUL = 'menyusul';
@@ -124,6 +136,34 @@ class ProspectCustomer extends Model
         return $this->hasMany(Spr::class);
     }
 
+    /**
+     * Konsumen yang boleh dipesankan unit: tidak sedang punya booking berlaku
+     * atau SPR yang belum akad.
+     *
+     * Dicek per NIK, bukan hanya per baris prospect. Orang yang sama bisa
+     * tercatat dua kali (dua sales, atau sales yang sama membuat ulang), dan
+     * tanpa ini salinan keduanya lolos dipesankan unit lain selagi SPR
+     * pertamanya masih berjalan.
+     */
+    public function scopeBebasDipesan(Builder $query): Builder
+    {
+        $terikat = fn ($q) => $q
+            ->whereExists(Spr::query()->whereColumn('spr.prospect_customer_id', 'pt.id')
+                ->whereIn('spr.status', self::STATUS_SPR_BERJALAN)->toBase())
+            ->orWhereExists(Booking::query()->masihBerlaku()->whereColumn('booking.prospect_customer_id', 'pt.id')->toBase());
+
+        $nikTerikat = static::query()->from('prospect_customer as pt')
+            ->whereNotNull('pt.nik')
+            ->where($terikat)
+            ->select('pt.nik');
+
+        return $query
+            ->whereDoesntHave('booking', fn ($b) => $b->masihBerlaku())
+            ->whereDoesntHave('spr', fn ($s) => $s->whereIn('spr.status', self::STATUS_SPR_BERJALAN))
+            ->where(fn ($w) => $w->whereNull('prospect_customer.nik')
+                ->orWhereNotIn('prospect_customer.nik', $nikTerikat));
+    }
+
     /** SPR ber-e-Materai yang masih berlaku: data konsumen yang tercetak di dalamnya tidak boleh berubah lagi. */
     public function sprBermaterai(): ?Spr
     {
@@ -193,35 +233,52 @@ class ProspectCustomer extends Model
      */
     public function finishChecklist(): array
     {
-        $kontakCount = $this->relationLoaded('kontakDarurat')
-            ? $this->kontakDarurat->count()
-            : $this->kontakDarurat()->count();
-
         return [
-            ['label' => 'NIK',                     'ok' => ! empty($this->nik)],
+            ['label' => 'NIK 16 digit',            'ok' => self::nikBaku($this->nik)],
             ['label' => 'NPWP',                    'ok' => ! empty($this->npwp)],
             ['label' => 'Foto KTP',                'ok' => ! empty($this->foto_ktp)],
             ['label' => 'Alamat KTP',              'ok' => ! empty($this->alamat)],
             ['label' => 'BI Checking KOL',         'ok' => $this->bi_kol !== null],
             ['label' => 'BI Checking DBR',         'ok' => $this->bi_dbr !== null],
             ['label' => 'Perusahaan',              'ok' => ! empty($this->tempat_kerja_id) || $this->tempat_kerja_menyusul],
-            ['label' => 'Kontak Darurat (min '.self::MIN_KONTAK_DARURAT.')', 'ok' => $kontakCount >= self::MIN_KONTAK_DARURAT],
         ];
     }
 
+    /** NIK KTP: tepat 16 digit angka. */
+    public static function nikBaku(?string $nik): bool
+    {
+        return $nik !== null && preg_match('/^\d{16}$/', $nik) === 1;
+    }
+
     /**
-     * Data kantor yang tercetak di SPR, wajib lengkap sebelum link TTD dibuat.
-     * Nama dan alamat satu paket karena keduanya tampil di dokumen.
+     * Data yang wajib lengkap sebelum link TTD konsumen dibuat.
+     *
+     * Nama dan alamat kantor satu paket karena keduanya tercetak di SPR.
+     * Kontak darurat tidak tercetak, tetapi dibutuhkan bank untuk berkas KPR;
+     * TTD adalah titik terakhir sales masih memegang konsumennya.
      *
      * @return list<string>
      */
     public function missingForTtd(): array
     {
-        if (! $this->tempatKerja) {
-            return ['Perusahaan', 'Alamat Kantor'];
+        $kurang = match (true) {
+            ! $this->tempatKerja => ['Perusahaan', 'Alamat Kantor'],
+            blank($this->tempatKerja->alamat) => ['Alamat Kantor'],
+            default => [],
+        };
+
+        if ($this->jumlahKontakDarurat() < self::MIN_KONTAK_DARURAT) {
+            $kurang[] = 'Kontak Darurat (min '.self::MIN_KONTAK_DARURAT.')';
         }
 
-        return filled($this->tempatKerja->alamat) ? [] : ['Alamat Kantor'];
+        return $kurang;
+    }
+
+    public function jumlahKontakDarurat(): int
+    {
+        return $this->relationLoaded('kontakDarurat')
+            ? $this->kontakDarurat->count()
+            : $this->kontakDarurat()->count();
     }
 
     /** Prospect yang perusahaan atau alamat kantornya belum lengkap. */
@@ -229,6 +286,13 @@ class ProspectCustomer extends Model
     {
         return $query->where(fn ($q) => $q->whereNull('tempat_kerja_id')
             ->orWhereHas('tempatKerja', fn ($tk) => $tk->tanpaAlamat()));
+    }
+
+    /** Prospect yang belum bisa dikirimi link TTD: data kantor atau kontak darurat belum lengkap. */
+    public function scopeDataTtdBelumLengkap(Builder $query): Builder
+    {
+        return $query->where(fn ($q) => $q->tempatKerjaBelumLengkap()
+            ->orHas('kontakDarurat', '<', self::MIN_KONTAK_DARURAT));
     }
 
     /**

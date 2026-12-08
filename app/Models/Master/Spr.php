@@ -478,12 +478,12 @@ class Spr extends Model
         return $this->prospectCustomer?->missingForTtd() ?? ['Data konsumen'];
     }
 
-    /** SPR berjalan yang belum bisa dikirim TTD karena data kantor konsumen belum lengkap. */
-    public function scopeTertahanDataKantor(Builder $query): Builder
+    /** SPR berjalan yang belum bisa dikirim TTD karena data kantor atau kontak darurat konsumen belum lengkap. */
+    public function scopeTertahanDataKonsumen(Builder $query): Builder
     {
         return $query->whereIn('status', ['submitted', 'approved'])
             ->whereNull('konsumen_signed_at')
-            ->whereHas('prospectCustomer', fn ($q) => $q->tempatKerjaBelumLengkap());
+            ->whereHas('prospectCustomer', fn ($q) => $q->dataTtdBelumLengkap());
     }
 
     /** Posisi SPR dalam perjalanan menuju TTD konsumen. */
