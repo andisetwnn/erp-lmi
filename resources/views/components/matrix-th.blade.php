@@ -11,11 +11,11 @@
     $aktif = $field !== null && $sortBy === $field;
 @endphp
 
-<th @class([
+<th {{ $attributes->class([
         'whitespace-nowrap px-2 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500',
         'text-right' => $kanan,
         'text-left' => ! $kanan,
-    ])>
+    ]) }}>
     @if ($field)
         <button type="button" wire:click="sort('{{ $field }}')"
                 @class([

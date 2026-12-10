@@ -33,6 +33,16 @@
     $thN = 'whitespace-nowrap px-2 py-2 text-right text-[10px] font-bold uppercase tracking-wider text-zinc-500';
     $td = 'whitespace-nowrap px-2 py-1.5';
     $tdN = 'whitespace-nowrap px-2 py-1.5 text-right font-mono tabular-nums';
+
+    // No, Konsumen, dan Unit dibekukan saat tabel digeser ke samping — mulai layar md;
+    // di HP layarnya terlalu sempit untuk tiga kolom diam. Lebarnya dikunci supaya
+    // jarak kiri tiap kolom pas.
+    $bekuTh = 'md:sticky z-20 bg-zinc-50 dark:bg-zinc-800';
+    $bekuTd = 'md:sticky z-10 bg-white dark:bg-zinc-900';
+    $kiriNo = 'left:0; width:2.75rem; min-width:2.75rem; max-width:2.75rem;';
+    $kiriNama = 'left:2.75rem; width:13rem; min-width:13rem; max-width:13rem;';
+    // Garis pemisah pakai bayangan: border di tabel collapse ikut tergeser, tidak ikut diam.
+    $kiriUnit = 'left:15.75rem; min-width:5rem; box-shadow: inset -1px 0 0 rgb(161 161 170 / 0.4);';
 @endphp
 
 <div class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
@@ -40,9 +50,9 @@
         <table class="w-full text-xs">
             <thead class="bg-zinc-50 dark:bg-zinc-800">
                 <tr>
-                    <th class="{{ $thN }}">{{ __('No') }}</th>
-                    <x-matrix-th field="nama">{{ __('Konsumen') }}</x-matrix-th>
-                    <x-matrix-th field="unit">{{ __('Unit') }}</x-matrix-th>
+                    <th class="{{ $thN }} {{ $bekuTh }}" style="{{ $kiriNo }}">{{ __('No') }}</th>
+                    <x-matrix-th field="nama" class="{{ $bekuTh }}" style="{{ $kiriNama }}">{{ __('Konsumen') }}</x-matrix-th>
+                    <x-matrix-th field="unit" class="{{ $bekuTh }}" style="{{ $kiriUnit }}">{{ __('Unit') }}</x-matrix-th>
                     <x-matrix-th field="seksi">{{ __('Status') }}</x-matrix-th>
                     <x-matrix-th field="progres" kanan>{{ __('Prog%') }}</x-matrix-th>
                     <x-matrix-th field="sales">{{ __('Marketing') }}</x-matrix-th>
@@ -88,9 +98,9 @@
                         $caraBayar = (float) $u->kpr > 0 ? 'KPR' : ((float) $u->total_harga_jual > 0 ? 'CASH' : '—');
                     @endphp
                     <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                        <td class="{{ $tdN }} text-zinc-400">{{ $i + 1 }}</td>
-                        <td class="{{ $td }} font-medium text-zinc-900 dark:text-white">{{ $u->nama }}</td>
-                        <td class="{{ $td }} font-mono font-semibold">{{ $u->kode_unit ?: '—' }}</td>
+                        <td class="{{ $tdN }} {{ $bekuTd }} text-zinc-400" style="{{ $kiriNo }}">{{ $i + 1 }}</td>
+                        <td class="{{ $td }} {{ $bekuTd }} truncate font-medium text-zinc-900 dark:text-white" style="{{ $kiriNama }}" title="{{ $u->nama }}">{{ $u->nama }}</td>
+                        <td class="{{ $td }} {{ $bekuTd }} font-mono font-semibold" style="{{ $kiriUnit }}">{{ $u->kode_unit ?: '—' }}</td>
                         <td class="{{ $td }}">
                             @if ($u->seksi)
                                 <flux:badge size="sm" :color="$warnaSeksi[$u->seksi] ?? 'zinc'">{{ $u->seksi }}</flux:badge>

@@ -470,6 +470,29 @@ it('mencari unit di semua tab, termasuk penulisan blok-nomor yang berbeda', func
         ->assertSee('ANDI LAMBAT');
 });
 
+it('memilih sales tetap ikut tab dan rentang progres, kotak cari hanya nama konsumen dan unit', function () {
+    app(MatrixImportService::class)->impor($this->berkas, 'MATRIX.xlsx');
+
+    // BUDI 94,41% dan ANDI 45% sama-sama milik HENDRA.
+    MatrixUnit::where('nama', 'ANDI LAMBAT')->update(['sales' => 'HENDRA']);
+
+    halamanMonitoring()
+        ->assertViewHas('daftarSales', ['HENDRA'])
+        ->set('sales', 'HENDRA')
+        ->assertSee('BUDI MATRIX')
+        ->assertDontSee('ANDI LAMBAT')
+        ->assertDontSee('SITI TUNAI')
+        ->call('pilihTab', 'makro')
+        ->assertSee('ANDI LAMBAT')
+        ->assertDontSee('BUDI MATRIX');
+
+    // Nama sales di kotak cari tidak lagi membuka semua unitnya lintas tab.
+    halamanMonitoring()
+        ->set('search', 'HENDRA')
+        ->assertDontSee('BUDI MATRIX')
+        ->assertDontSee('ANDI LAMBAT');
+});
+
 it('menyaring berdasarkan rentang progres di tab Mikro dan Makro', function () {
     app(MatrixImportService::class)->impor($this->berkas, 'MATRIX.xlsx');
 

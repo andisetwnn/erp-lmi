@@ -8,7 +8,8 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
-new #[Title('Laporan Monitoring Akad')] class extends Component {
+new #[Title('Laporan Monitoring Akad')] class extends Component
+{
     use Sortable;
 
     /** mikro | makro | non-lot | akad */
@@ -32,6 +33,10 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
 
     #[Url(as: 'tipe')]
     public string $tipe = '';
+
+    /** Marketing — ikut tab dan rentang progres; berbeda dari kotak cari yang lintas tab. */
+    #[Url(as: 'sales')]
+    public string $sales = '';
 
     /**
      * Rentang progres bawaan tiap tab.
@@ -101,7 +106,7 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
 
     public function bersihkan(): void
     {
-        $this->reset('search', 'seksi', 'progMin', 'progMax', 'blok', 'tipe');
+        $this->reset('search', 'seksi', 'progMin', 'progMax', 'blok', 'tipe', 'sales');
     }
 
     public function pakaiSeksi(string $seksi): void
@@ -165,7 +170,7 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
     public function adaFilter(): bool
     {
         return $this->search !== '' || $this->seksi !== '' || $this->progMin !== ''
-            || $this->progMax !== '' || $this->blok !== '' || $this->tipe !== '';
+            || $this->progMax !== '' || $this->blok !== '' || $this->tipe !== '' || $this->sales !== '';
     }
 
     public function with(): array
@@ -175,7 +180,7 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
         if (! $import) {
             return [
                 'import' => null, 'unit' => collect(), 'jumlahTahap' => collect(),
-                'totalSemua' => 0, 'daftarBlok' => [], 'daftarTipe' => [],
+                'totalSemua' => 0, 'daftarBlok' => [], 'daftarTipe' => [], 'daftarSales' => [],
             ];
         }
 
@@ -189,6 +194,7 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
             ->when(! $mencari, fn ($q) => $q->kategori($this->kategoriDipakai()))
             ->when($this->blok !== '', fn ($q) => $q->where('blok', $this->blok))
             ->when($this->tipe !== '', fn ($q) => $q->where('tipe', $this->tipe))
+            ->when($this->sales !== '', fn ($q) => $q->where('sales', $this->sales))
             ->when(! $mencari && $this->pakaiFilterPersen() && ($this->progMin !== '' || $this->progMax !== ''),
                 function ($q) {
                     $min = $this->progMin === '' ? 0.0 : (float) $this->progMin;
@@ -213,13 +219,11 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
                 // Blok dan nomor tersimpan terpisah; "CD-20" / "CD20" dicocokkan ke keduanya.
                 $unit = Rumah::uraiKodeUnit($this->search);
 
+                // Kotak cari khusus nama konsumen dan kode unit — itu yang lintas tab tanpa persen.
+                // Marketing, tipe, dan blok punya pilihan sendiri yang tetap ikut tab dan persen.
                 $q->where(function ($w) use ($cari, $unit) {
                     $w->where('nama', 'like', $cari)
-                        ->orWhere('blok', 'like', $cari)
-                        ->orWhere('nomor_unit', 'like', $cari)
-                        ->orWhere('sales', 'like', $cari)
-                        ->orWhere('tipe', 'like', $cari)
-                        ->orWhere('subcon', 'like', $cari);
+                        ->orWhere('blok', 'like', $cari);
 
                     if ($unit) {
                         // Nomor di berkas Matrix bisa tertulis "3" maupun "03".
@@ -260,6 +264,9 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
                 ->orderBy('blok')->pluck('blok')->all(),
             'daftarTipe' => (clone $semuaKategori)->whereNotNull('tipe')->distinct()
                 ->orderBy('tipe')->pluck('tipe')->all(),
+            // Dari semua tab, supaya pilihan sales tetap berlaku saat pindah tab.
+            'daftarSales' => MatrixUnit::where('matrix_import_id', $import->id)->whereNotNull('sales')
+                ->where('sales', '!=', '')->distinct()->orderBy('sales')->pluck('sales')->all(),
         ];
     }
 }; ?>
@@ -394,7 +401,7 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                     <div class="flex-1">
                         <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass"
-                                    :placeholder="__('Cari konsumen, unit, marketing…')" />
+                                    :placeholder="__('Cari nama konsumen atau unit, mis. CD-20…')" />
                     </div>
                     @if ($this->adaFilter())
                         <flux:button variant="subtle" icon="x-mark" wire:click="bersihkan">
@@ -403,13 +410,20 @@ new #[Title('Laporan Monitoring Akad')] class extends Component {
                     @endif
                 </div>
 
-                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                     @if ($this->pakaiFilterPersen())
                         <flux:input type="number" min="0" max="100" wire:model.live.debounce.500ms="progMin"
                                     :label="__('Prog min %')" placeholder="0" />
                         <flux:input type="number" min="0" max="100" wire:model.live.debounce.500ms="progMax"
                                     :label="__('Prog maks %')" placeholder="100" />
                     @endif
+
+                    <flux:select wire:model.live="sales" :label="__('Sales')">
+                        <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
+                        @foreach ($daftarSales as $s)
+                            <flux:select.option :value="$s">{{ $s }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
 
                     <flux:select wire:model.live="blok" :label="__('Blok')">
                         <flux:select.option value="">{{ __('Semua') }}</flux:select.option>

@@ -1,7 +1,7 @@
 <?php
 
-use App\Livewire\Concerns\Sortable;
 use App\Exports\MatrixSistemExport;
+use App\Livewire\Concerns\Sortable;
 use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
 use App\Models\Matrix\MatrixImport;
@@ -20,7 +20,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  * dari berkas Excel Admin KPR. Dibuat terpisah dulu (2 Des 2026) supaya bisa
  * dibandingkan dengan laporan Matrix unggahan sebelum menggantikannya.
  */
-new #[Title('Matrix Sistem')] class extends Component {
+new #[Title('Matrix Sistem')] class extends Component
+{
     use Sortable;
 
     #[Url(as: 'proyek')]
@@ -47,6 +48,10 @@ new #[Title('Matrix Sistem')] class extends Component {
 
     #[Url(as: 'tipe')]
     public string $tipe = '';
+
+    /** Marketing — ikut tab dan rentang progres; berbeda dari kotak cari yang lintas tab. */
+    #[Url(as: 'sales')]
+    public string $sales = '';
 
     /** Rentang progres bawaan tiap tab — sama dengan laporan Matrix unggahan. */
     public const BAWAAN_PERSEN = [
@@ -100,7 +105,7 @@ new #[Title('Matrix Sistem')] class extends Component {
 
     public function bersihkan(): void
     {
-        $this->reset('search', 'seksi', 'progMin', 'progMax', 'blok', 'tipe');
+        $this->reset('search', 'seksi', 'progMin', 'progMax', 'blok', 'tipe', 'sales');
     }
 
     public function pakaiSeksi(string $seksi): void
@@ -169,7 +174,7 @@ new #[Title('Matrix Sistem')] class extends Component {
     public function adaFilter(): bool
     {
         return $this->search !== '' || $this->seksi !== '' || $this->progMin !== ''
-            || $this->progMax !== '' || $this->blok !== '' || $this->tipe !== '';
+            || $this->progMax !== '' || $this->blok !== '' || $this->tipe !== '' || $this->sales !== '';
     }
 
     /** @return Collection<int, MatrixUnit> */
@@ -199,14 +204,16 @@ new #[Title('Matrix Sistem')] class extends Component {
             ->when(! $this->mencariSemuaTab(), fn ($c) => $c->whereIn('kategori', $this->kategoriDipakai()))
             ->when($this->blok !== '', fn ($c) => $c->where('blok', $this->blok))
             ->when($this->tipe !== '', fn ($c) => $c->where('tipe', $this->tipe))
+            ->when($this->sales !== '', fn ($c) => $c->where('sales', $this->sales))
             ->when($saringPersen, fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->progres !== null
                 ? (float) $u->progres >= $min && (float) $u->progres <= $maks
                 // Unit tanpa angka progres dinilai dari kisaran sheet-nya, seperti laporan unggahan.
                 : in_array($u->kategori, MatrixUnit::kategoriDalamRentang($min, $maks), true)))
-            ->when($cari !== '', fn ($c) => $c->filter(fn (MatrixUnit $u) => str_contains(mb_strtolower(implode(' ', [
-                $u->nama, $u->kode_unit, $u->sales, $u->tipe, $u->subcon,
-            ])), $cari) || ($cariUnit && strtoupper((string) $u->blok) === $cariUnit[0]
-                && Rumah::normalNomorUnit($u->nomor_unit) === $cariUnit[1])));
+            // Kotak cari khusus nama konsumen dan kode unit — itu yang lintas tab tanpa persen.
+            // Marketing, tipe, dan blok punya pilihan sendiri yang tetap ikut tab dan persen.
+            ->when($cari !== '', fn ($c) => $c->filter(fn (MatrixUnit $u) => str_contains(mb_strtolower($u->nama.' '.$u->kode_unit), $cari)
+                || ($cariUnit && strtoupper((string) $u->blok) === $cariUnit[0]
+                    && Rumah::normalNomorUnit($u->nomor_unit) === $cariUnit[1])));
     }
 
     private function urutkan(Collection $unit): Collection
@@ -237,6 +244,8 @@ new #[Title('Matrix Sistem')] class extends Component {
             'totalSemua' => $tanpaTahap->count(),
             'daftarBlok' => $dariKategori->pluck('blok')->filter()->unique()->sort()->values()->all(),
             'daftarTipe' => $dariKategori->pluck('tipe')->filter()->unique()->sort()->values()->all(),
+            // Dari semua tab, supaya pilihan sales tetap berlaku saat pindah tab.
+            'daftarSales' => $this->semua()->pluck('sales')->filter()->unique()->sort()->values()->all(),
             'unggahanMatrix' => MatrixImport::terakhir(),
         ];
     }
@@ -361,20 +370,27 @@ new #[Title('Matrix Sistem')] class extends Component {
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                     <div class="flex-1">
                         <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass"
-                                    :placeholder="__('Cari konsumen, unit, marketing…')" />
+                                    :placeholder="__('Cari nama konsumen atau unit, mis. CD-20…')" />
                     </div>
                     @if ($this->adaFilter())
                         <flux:button variant="subtle" icon="x-mark" wire:click="bersihkan">{{ __('Bersihkan') }}</flux:button>
                     @endif
                 </div>
 
-                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                     @if ($this->pakaiFilterPersen())
                         <flux:input type="number" min="0" max="100" wire:model.live.debounce.500ms="progMin"
                                     :label="__('Prog min %')" placeholder="0" />
                         <flux:input type="number" min="0" max="100" wire:model.live.debounce.500ms="progMax"
                                     :label="__('Prog maks %')" placeholder="100" />
                     @endif
+
+                    <flux:select wire:model.live="sales" :label="__('Sales')">
+                        <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
+                        @foreach ($daftarSales as $s)
+                            <flux:select.option :value="$s">{{ $s }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
 
                     <flux:select wire:model.live="blok" :label="__('Blok')">
                         <flux:select.option value="">{{ __('Semua') }}</flux:select.option>

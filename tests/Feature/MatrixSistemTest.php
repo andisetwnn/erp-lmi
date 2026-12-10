@@ -146,6 +146,29 @@ it('mencari unit di semua tab, termasuk penulisan blok-nomor yang berbeda', func
         ->assertDontSee('KONSUMEN MAKRO');
 });
 
+it('memilih sales tetap ikut tab dan rentang progres, kotak cari hanya nama konsumen dan unit', function () {
+    $lain = Sales::create(['kode' => 'SLS-MV', 'nama' => 'Sales Lain', 'is_aktif' => true,
+        'dbos_username' => 'sales-mv', 'dbos_password' => 'rahasia123']);
+    sprMx(unitMx('MV', '1', ['lot' => 1, 'progres_fisik' => 100]), 'ROSA MIKRO');
+    sprMx(unitMx('MV', '2', ['lot' => 1, 'progres_fisik' => 40]), 'TONO MAKRO');
+    sprMx(unitMx('MV', '3', ['lot' => 1, 'progres_fisik' => 100]), 'WATI MIKRO', ['sales_id' => $lain->id]);
+
+    // Tab Mikro 80–100%: unit 40% milik sales yang sama tidak ikut muncul.
+    Livewire::test('pages::matrix.sistem')
+        ->assertViewHas('daftarSales', ['Sales Lain', 'Sales Matrix'])
+        ->set('sales', 'Sales Matrix')
+        ->assertSee('ROSA MIKRO')
+        ->assertDontSee('TONO MAKRO')
+        ->assertDontSee('WATI MIKRO');
+
+    // Nama sales di kotak cari tidak lagi membuka semua unitnya lintas tab.
+    Livewire::test('pages::matrix.sistem')
+        ->set('search', 'Sales Lain')
+        ->assertDontSee('WATI MIKRO')
+        ->set('search', 'wati')
+        ->assertSee('WATI MIKRO');
+});
+
 it('menyaring per tahap dan mengurutkan lewat judul kolom', function () {
     $a = sprMx(unitMx('MW', '1', ['lot' => 1, 'progres_fisik' => 100]), 'BUDI WAWANCARA');
     SprPemberkasan::create(['spr_id' => $a->id, 'bm_tanggal' => '2026-09-10', 'wcr_tanggal' => '2026-09-20']);
