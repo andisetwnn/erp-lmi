@@ -308,6 +308,9 @@ new #[Title('Jurnal Umum')] class extends Component
             abort_unless(Auth::user()?->can('jurnal.post'), 403);
         }
 
+        // Pesan dari percobaan sebelumnya dibuang, supaya yang tampil hanya masalah yang masih ada.
+        $this->resetErrorBag();
+
         $this->validate([
             'tanggal' => 'required|date',
             'detail' => 'required|array|min:2',
@@ -864,6 +867,10 @@ new #[Title('Jurnal Umum')] class extends Component
                                         @error("detail.$i.coa_id")
                                             <div class="mt-1 text-xs text-rose-600">{{ $message }}</div>
                                         @enderror
+                                        {{-- Penolakan per baris dari JurnalService (debet & kredit kosong, terisi dua-duanya, atau minus). --}}
+                                        @error("details.$i")
+                                            <div class="mt-1 text-xs text-rose-600">{{ $message }}</div>
+                                        @enderror
                                     </td>
                                     <td class="px-3 py-1.5 min-w-44">
                                         @php
@@ -937,6 +944,9 @@ new #[Title('Jurnal Umum')] class extends Component
                     </table>
                 </div>
 
+                @if ($errors->has('details.*'))
+                    <div class="mt-2 text-sm text-rose-600">Belum tersimpan — ada baris yang perlu dibetulkan, lihat pesan merah di baris tersebut. Baris yang tidak dipakai bisa dihapus dengan ikon tempat sampah.</div>
+                @endif
                 @error('balance')<div class="mt-2 text-sm text-rose-600">{{ $message }}</div>@enderror
                 @error('no_bukti')<div class="mt-2 text-sm text-rose-600">{{ $message }}</div>@enderror
                 @error('jurnal')<div class="mt-2 text-sm text-rose-600">{{ $message }}</div>@enderror

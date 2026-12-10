@@ -288,3 +288,23 @@ it('tidak mengubah jurnal lama yang rekanannya kosong', function () {
 
     expect(JurnalDetail::whereNotNull('rekanan_type')->count())->toBe($sebelum);
 });
+
+it('memberi tahu baris yang belum diisi nominalnya, bukan diam saja', function () {
+    // 10 Des 2026: baris ketiga sudah dipilih akunnya tapi debet & kredit kosong.
+    // Penolakannya dulu tidak tampil, sehingga "Simpan Draft" seolah tidak bekerja.
+    $ketiga = Coa::where('is_header', false)->whereNotIn('id', [$this->kas->id, $this->lawan->id])->first();
+
+    isiJurnal(Livewire::test('pages::akunting.jurnal-umum'))
+        ->call('tambahBaris')
+        ->set('detail.2', ['coa_id' => $ketiga->id, 'debet' => '', 'kredit' => '', 'rekanan' => ''])
+        ->call('simpan')
+        ->assertHasErrors('details.2')
+        ->assertSee('Baris ke-3 harus punya nilai debet atau kredit.')
+        ->assertSee('ada baris yang perlu dibetulkan')
+        // Baris kosong dihapus → tersimpan, dan pesan lama tidak tertinggal.
+        ->call('hapusBaris', 2)
+        ->call('simpan')
+        ->assertHasNoErrors();
+
+    expect(Jurnal::latest('id')->first()->detail)->toHaveCount(2);
+});
