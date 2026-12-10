@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Master\Spr;
+use App\Models\Master\SprRealisasiPembayaran;
 use Illuminate\Support\Collection;
 
 /**
@@ -84,7 +85,10 @@ class LaporanSopFormat
             ])->values();
 
             $bf = $bayar->firstWhere('jenis', 'bf');
-            $um = $bayar->where('jenis', '!=', 'bf')->values();
+            // Biaya Pinalti (ganti nama, pindah kavling) bukan cicilan UM.
+            $um = $bayar->where('jenis', '!=', 'bf')
+                ->whereNotIn('jenis', array_keys(SprRealisasiPembayaran::JENIS_PINALTI))
+                ->values();
 
             $totalUm = (float) $um->sum('jumlah');
             $umNet = $s->umKonsumen();

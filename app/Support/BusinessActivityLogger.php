@@ -384,7 +384,7 @@ class BusinessActivityLogger
         $spr = $realisasi->spr;
         $customer = $spr?->prospectCustomer?->nama_lengkap ?? '—';
         $nominalFmt = 'Rp '.number_format((float) $realisasi->jumlah, 0, ',', '.');
-        $jenis = strtoupper($realisasi->jenis);
+        $jenis = $realisasi->labelSingkat();
 
         activity('keuangan')
             ->causedBy(self::causer())
@@ -413,7 +413,7 @@ class BusinessActivityLogger
         $customer = $spr?->prospectCustomer?->nama_lengkap ?? '—';
         $nominalBaru = 'Rp '.number_format((float) $realisasi->jumlah, 0, ',', '.');
         $nominalLama = 'Rp '.number_format((float) $old['jumlah'], 0, ',', '.');
-        $jenis = strtoupper($realisasi->jenis);
+        $jenis = $realisasi->labelSingkat();
 
         activity('keuangan')
             ->causedBy(self::causer())
@@ -448,7 +448,7 @@ class BusinessActivityLogger
         $spr = $realisasi->spr;
         $customer = $spr?->prospectCustomer?->nama_lengkap ?? '—';
         $nominalFmt = 'Rp '.number_format((float) $realisasi->jumlah, 0, ',', '.');
-        $jenis = strtoupper($realisasi->jenis);
+        $jenis = $realisasi->labelSingkat();
 
         activity('keuangan')
             ->causedBy(self::causer())

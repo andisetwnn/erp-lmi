@@ -418,7 +418,7 @@ new #[Title('Pembatalan SPR')] class extends Component
                                         $jenisLabel = match($r->jenis) {
                                             'bf' => 'UTJ',
                                             'um' => 'Cicilan UM',
-                                            default => strtoupper($r->jenis),
+                                            default => $r->labelSingkat(),
                                         };
                                     @endphp
                                     <tr>

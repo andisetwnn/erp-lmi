@@ -246,7 +246,7 @@ class LaporanExport implements FromArray, WithHeadings, WithStyles, WithTitle
             $r->spr?->prospectCustomer?->nik,
             ($r->spr?->rumah?->kode_unit ?? ''),
             $r->spr?->sales?->nama,
-            strtoupper($r->jenis),
+            $r->labelSingkat(),
             ucfirst($r->metode),
             (float) $r->jumlah,
             $r->keterangan,
@@ -357,6 +357,8 @@ class LaporanExport implements FromArray, WithHeadings, WithStyles, WithTitle
         $cashInPerSales = SprRealisasiPembayaran::query()
             ->join('spr', 'spr.id', '=', 'spr_realisasi_pembayaran.spr_id')
             ->when($this->from && $this->to, fn ($q) => $q->whereBetween('spr_realisasi_pembayaran.tanggal_bayar', [$this->from, $this->to]))
+            // Biaya Pinalti konsumen bukan hasil penjualan sales.
+            ->whereNotIn('spr_realisasi_pembayaran.jenis', array_keys(SprRealisasiPembayaran::JENIS_PINALTI))
             ->when($this->proyekId, fn ($q) => $q->join('rumah', 'rumah.id', '=', 'spr.rumah_id')->where('rumah.proyek_id', $this->proyekId))
             ->selectRaw('spr.sales_id, SUM(spr_realisasi_pembayaran.jumlah) as total_masuk')
             ->groupBy('spr.sales_id')

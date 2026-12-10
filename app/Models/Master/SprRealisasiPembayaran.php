@@ -17,6 +17,18 @@ class SprRealisasiPembayaran extends Model
         'kpr' => 'Pencairan KPR',
     ];
 
+    /**
+     * Biaya Pinalti konsumen (10 Des 2026), dicatat Admin Sales di detail SPR.
+     *
+     * Disimpan di tabel ini supaya nomor kuitansinya ikut seri kuitansi UM dan
+     * ikut pindah bersama SPR saat konsumen pindah unit. Bukan bagian dari UM:
+     * setiap hitungan UTJ/UM menyaring jenis 'bf'/'um' sendiri.
+     */
+    public const JENIS_PINALTI = [
+        'ganti_nama' => 'Biaya Ganti Nama',
+        'pindah_kavling' => 'Biaya Pindah Kavling',
+    ];
+
     protected $fillable = [
         'spr_id',
         'switching_id',
@@ -37,6 +49,18 @@ class SprRealisasiPembayaran extends Model
     public function spr(): BelongsTo
     {
         return $this->belongsTo(Spr::class);
+    }
+
+    /** Label pendek untuk daftar, laporan, dan log: "UTJ", "UM", "GANTI NAMA", dst. */
+    public function labelSingkat(): string
+    {
+        return match ($this->jenis) {
+            'bf' => 'UTJ',
+            'refund_pindah' => 'REFUND',
+            'ganti_nama' => 'GANTI NAMA',
+            'pindah_kavling' => 'PINDAH KAVLING',
+            default => strtoupper((string) $this->jenis),
+        };
     }
 
     public function switching(): BelongsTo
@@ -63,6 +87,31 @@ class SprRealisasiPembayaran extends Model
     }
 
     /**
+     * Pembayaran UM inilah yang melunasi uang muka: sebelum pembayaran ini UTJ + UM
+     * yang masuk belum mencapai kewajiban UM konsumen, sesudahnya sudah.
+     *
+     * Kewajibannya `Spr::umKonsumen()` (UM di SPR dikurangi potongan promo), dan
+     * urutannya mengikuti `urutanSejenis()`: tanggal bayar, lalu id.
+     */
+    public function adalahPelunasanUm(): bool
+    {
+        if ($this->jenis !== 'um' || ! $this->spr) {
+            return false;
+        }
+
+        $kewajiban = $this->spr->umKonsumen();
+        $sampaiIni = (float) static::where('spr_id', $this->spr_id)
+            ->whereIn('jenis', ['bf', 'um'])
+            ->where(fn ($q) => $q->where('tanggal_bayar', '<', $this->tanggal_bayar)
+                ->orWhere(fn ($q) => $q->where('tanggal_bayar', $this->tanggal_bayar)->where('id', '<=', $this->id)))
+            ->sum('jumlah');
+
+        return $kewajiban > 0
+            && $sampaiIni >= $kewajiban
+            && $sampaiIni - (float) $this->jumlah < $kewajiban;
+    }
+
+    /**
      * Generate nomor kuitansi berikutnya (5-digit sequential global).
      *
      * Bisa di-boost dari data legacy lewat env LEGACY_MAX_NOMOR_KWITANSI
@@ -81,8 +130,10 @@ class SprRealisasiPembayaran extends Model
                 ->lockForUpdate();
             $last = (int) $query->max(\DB::raw('CAST(nomor_kwitansi AS UNSIGNED)'));
         } else {
+            // GLOB bukan operator yang dikenal query builder — tanpa whereRaw ia dibaca
+            // sebagai nilai pembanding dan nomor selalu kembali ke 00001.
             $query = static::whereNotNull('nomor_kwitansi')
-                ->where('nomor_kwitansi', 'GLOB', '[0-9]*')
+                ->whereRaw("nomor_kwitansi GLOB '[0-9]*'")
                 ->lockForUpdate();
             $last = (int) $query->max(\DB::raw('CAST(nomor_kwitansi AS INTEGER)'));
         }

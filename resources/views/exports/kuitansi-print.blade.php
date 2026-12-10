@@ -45,9 +45,14 @@
     $tipe = $rumah?->tipeRumah;
 
     // Mengikuti kuitansi cetak Grha Aryana: "UM 5" = pembayaran UM ke-5 pada SPR ini.
+    // Pembayaran yang melunasi UM ditulis sebagai pelunasan (10 Des 2026).
     $gunaPembayaran = match ($realisasi->jenis) {
         'bf' => 'UANG TANDA JADI (UTJ)',
-        'um' => 'UANG MUKA (UM) KE-'.$realisasi->urutanSejenis(),
+        'um' => $realisasi->adalahPelunasanUm()
+            ? 'PELUNASAN UANG MUKA'
+            : 'UANG MUKA (UM) KE-'.$realisasi->urutanSejenis(),
+        'ganti_nama' => 'BIAYA GANTI NAMA',
+        'pindah_kavling' => 'BIAYA PINDAH KAVLING',
         'sbum' => 'SBUM',
         'kpr' => 'PENCAIRAN KPR',
         default => strtoupper($realisasi->jenis),

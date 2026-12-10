@@ -229,7 +229,7 @@ new #[Title('Detail Pindah Kavling')] class extends Component
                                         'um' => ['UM','bg-orange-100 text-orange-700'],
                                         'sbum' => ['SBUM','bg-indigo-100 text-indigo-700'],
                                         'refund_pindah' => ['REFUND','bg-rose-100 text-rose-700'],
-                                        default => [strtoupper($r->jenis),'bg-zinc-100 text-zinc-700'],
+                                        default => [$r->labelSingkat(),'bg-zinc-100 text-zinc-700'],
                                     }; @endphp
                                     <span class="inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold uppercase {{ $badge[1] }}">
                                         {{ $badge[0] }}

@@ -664,7 +664,7 @@ new #[Title('Dashboard')] class extends Component
                                         'bg-purple-100 text-purple-700' => $r->jenis === 'bf',
                                         'bg-emerald-100 text-emerald-700' => $r->jenis === 'um',
                                         'bg-blue-100 text-blue-700' => ! in_array($r->jenis, ['bf', 'um']),
-                                    ])>{{ strtoupper($r->jenis) }}</span>
+                                    ])>{{ $r->labelSingkat() }}</span>
                                 </td>
                                 <td class="py-2">
                                     <div class="text-[11px] font-semibold">{{ $r->spr?->prospectCustomer?->nama_lengkap ?? '—' }}</div>

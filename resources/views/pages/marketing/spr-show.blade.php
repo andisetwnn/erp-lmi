@@ -4,14 +4,15 @@ use App\Models\Master\BiayaTambahanRealisasi;
 use App\Models\Master\PromoPenjualan;
 use App\Models\Master\Spr;
 use App\Models\Master\SprRealisasiPembayaran;
-use App\Models\Master\SprTerminPembayaran;
 use App\Services\PromoPenjualanService;
 use App\Support\BusinessActivityLogger;
 use App\Support\FileOptimizer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -52,6 +53,25 @@ new #[Title('Detail SPR')] class extends Component
     public ?string $hapusRealisasiRingkasan = null;
 
     public ?string $hapusRealisasiAlasan = null;
+
+    // ── Biaya Pinalti (ganti nama, pindah kavling) — seluruhnya diisi Admin Sales ──
+    public ?int $pinaltiEditId = null;
+
+    public string $pinaltiJenis = 'ganti_nama';
+
+    public ?string $pinaltiTanggal = null;
+
+    public string $pinaltiJumlah = '';
+
+    public string $pinaltiMetode = 'transfer';
+
+    public ?string $pinaltiKeterangan = null;
+
+    public ?int $pinaltiHapusId = null;
+
+    public ?string $pinaltiHapusRingkasan = null;
+
+    public ?string $pinaltiHapusAlasan = null;
 
     // Upload dokumen SPR ttd + meterai dari customer
     public $dokumenSignedFile = null;
@@ -212,7 +232,7 @@ new #[Title('Detail SPR')] class extends Component
 
         try {
             app(PromoPenjualanService::class)->lampirkan($this->spr, $promo, trim($this->promoAlasan), Auth::id());
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             $this->addError('promoPilihId', collect($e->errors())->flatten()->first());
 
             return;
@@ -273,11 +293,13 @@ new #[Title('Detail SPR')] class extends Component
 
         if ($this->spr->status !== 'approved') {
             Flux::toast(variant: 'warning', text: 'Hanya SPR berstatus Disetujui yang bisa dicetak.');
+
             return null;
         }
 
         if (! $this->spr->pm_approved_at) {
             Flux::toast(variant: 'warning', text: 'SPR belum disetujui Project Manager. Cetak dinonaktifkan sampai persetujuan selesai.');
+
             return null;
         }
 
@@ -367,6 +389,7 @@ new #[Title('Detail SPR')] class extends Component
         // Komersial: UM langsung ke bank, bukan ke developer. Block realisasi UM.
         if ($this->spr->kategori === 'komersial') {
             Flux::toast(variant: 'danger', text: 'SPR komersial tidak menerima realisasi UM ke developer.');
+
             return;
         }
 
@@ -394,7 +417,7 @@ new #[Title('Detail SPR')] class extends Component
 
         // Wrap DB::transaction supaya lockForUpdate di generateNextNomor efektif
         // (mencegah race condition pada nomor kwitansi saat concurrent insert).
-        $realisasi = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $jumlah) {
+        $realisasi = DB::transaction(function () use ($validated, $jumlah) {
             return SprRealisasiPembayaran::create([
                 'spr_id' => $this->spr->id,
                 'jenis' => 'um',
@@ -546,6 +569,143 @@ new #[Title('Detail SPR')] class extends Component
         $this->reset(['hapusRealisasiId', 'hapusRealisasiRingkasan', 'hapusRealisasiAlasan']);
 
         Flux::toast(variant: 'success', text: 'Realisasi kwitansi '.($nomor ?: '(tanpa nomor)').' dihapus.');
+    }
+
+    // ───────────────────────── Biaya Pinalti ─────────────────────────
+
+    /**
+     * Admin Sales mencatat biaya pinalti konsumen di SPR yang masih berjalan. SPR yang
+     * sudah dipindah ke unit lain dicatat di SPR barunya — realisasinya ikut pindah.
+     */
+    private function bolehKelolaPinalti(): bool
+    {
+        return (bool) Auth::user()?->can('biayatambahan.kelola')
+            && $this->spr->status !== 'cancelled'
+            && ! $this->spr->switched_to_spr_id;
+    }
+
+    private function pinaltiQuery()
+    {
+        return SprRealisasiPembayaran::where('spr_id', $this->spr->id)
+            ->whereIn('jenis', array_keys(SprRealisasiPembayaran::JENIS_PINALTI));
+    }
+
+    public function openTambahPinalti(): void
+    {
+        abort_unless($this->bolehKelolaPinalti(), 403);
+
+        $this->reset(['pinaltiEditId', 'pinaltiJenis', 'pinaltiJumlah', 'pinaltiMetode', 'pinaltiKeterangan']);
+        $this->pinaltiTanggal = now()->format('Y-m-d');
+        $this->resetErrorBag();
+        Flux::modal('biaya-pinalti')->show();
+    }
+
+    public function openEditPinalti(int $id): void
+    {
+        abort_unless($this->bolehKelolaPinalti(), 403);
+
+        $r = $this->pinaltiQuery()->findOrFail($id);
+        $this->pinaltiEditId = $r->id;
+        $this->pinaltiJenis = $r->jenis;
+        $this->pinaltiTanggal = $r->tanggal_bayar?->format('Y-m-d');
+        $this->pinaltiJumlah = (string) (int) $r->jumlah;
+        $this->pinaltiMetode = $r->metode ?: 'transfer';
+        $this->pinaltiKeterangan = $r->keterangan;
+        $this->resetErrorBag();
+        Flux::modal('biaya-pinalti')->show();
+    }
+
+    /** Nominal diketik Admin Sales; nomor kuitansi mengikuti seri kuitansi UM. */
+    public function simpanPinalti(): void
+    {
+        abort_unless($this->bolehKelolaPinalti(), 403);
+
+        $validated = $this->validate([
+            'pinaltiJenis' => ['required', 'in:'.implode(',', array_keys(SprRealisasiPembayaran::JENIS_PINALTI))],
+            'pinaltiTanggal' => ['required', 'date'],
+            'pinaltiJumlah' => ['required', 'numeric', 'min:1'],
+            'pinaltiMetode' => ['required', 'in:transfer,tunai'],
+            'pinaltiKeterangan' => ['nullable', 'string', 'max:500'],
+        ], [], [
+            'pinaltiJenis' => 'jenis biaya',
+            'pinaltiTanggal' => 'tanggal bayar',
+            'pinaltiJumlah' => 'nominal',
+            'pinaltiMetode' => 'metode pembayaran',
+        ]);
+
+        $isi = [
+            'jenis' => $validated['pinaltiJenis'],
+            'tanggal_bayar' => $validated['pinaltiTanggal'],
+            'jumlah' => (float) $validated['pinaltiJumlah'],
+            'metode' => $validated['pinaltiMetode'],
+            'keterangan' => $validated['pinaltiKeterangan'] ?: null,
+        ];
+
+        if ($this->pinaltiEditId) {
+            $r = $this->pinaltiQuery()->findOrFail($this->pinaltiEditId);
+            $lama = [
+                'tanggal_bayar' => $r->tanggal_bayar?->toDateString(),
+                'jumlah' => (float) $r->jumlah,
+                'metode' => $r->metode,
+                'keterangan' => $r->keterangan,
+            ];
+            $r->update($isi);
+            BusinessActivityLogger::realisasiUpdated($r, $lama);
+            $pesan = 'Biaya pinalti kwitansi '.$r->nomor_kwitansi.' diperbarui.';
+        } else {
+            // Dalam transaksi supaya lockForUpdate di generateNextNomor mencegah nomor kembar.
+            $r = DB::transaction(fn () => SprRealisasiPembayaran::create($isi + [
+                'spr_id' => $this->spr->id,
+                'nomor_kwitansi' => SprRealisasiPembayaran::generateNextNomor(),
+                'input_by_user_id' => Auth::id(),
+            ]));
+            BusinessActivityLogger::realisasiCreated($r);
+            $pesan = SprRealisasiPembayaran::JENIS_PINALTI[$r->jenis].' Rp '.number_format((float) $r->jumlah, 0, ',', '.')
+                .' tercatat, kwitansi '.$r->nomor_kwitansi.'.';
+        }
+
+        Flux::modal('biaya-pinalti')->close();
+        $this->reset(['pinaltiEditId', 'pinaltiJenis', 'pinaltiJumlah', 'pinaltiMetode', 'pinaltiKeterangan']);
+        $this->loadSpr($this->spr->id);
+        Flux::toast(variant: 'success', text: $pesan);
+    }
+
+    public function openHapusPinalti(int $id): void
+    {
+        abort_unless($this->bolehKelolaPinalti(), 403);
+
+        $r = $this->pinaltiQuery()->findOrFail($id);
+        $this->pinaltiHapusId = $r->id;
+        $this->pinaltiHapusRingkasan = sprintf(
+            '%s · Kwitansi %s · Rp %s · %s',
+            SprRealisasiPembayaran::JENIS_PINALTI[$r->jenis],
+            $r->nomor_kwitansi ?: '(tanpa nomor)',
+            number_format((float) $r->jumlah, 0, ',', '.'),
+            $r->tanggal_bayar?->format('d/m/Y') ?? '-'
+        );
+        $this->pinaltiHapusAlasan = null;
+        $this->resetErrorBag();
+        Flux::modal('hapus-pinalti')->show();
+    }
+
+    public function hapusPinalti(): void
+    {
+        abort_unless($this->bolehKelolaPinalti(), 403);
+
+        $this->validate([
+            'pinaltiHapusAlasan' => ['required', 'string', 'min:3', 'max:500'],
+        ], [], ['pinaltiHapusAlasan' => 'alasan penghapusan']);
+
+        $r = $this->pinaltiQuery()->findOrFail($this->pinaltiHapusId);
+        $nomor = $r->nomor_kwitansi;
+
+        BusinessActivityLogger::realisasiDeleted($r, $this->pinaltiHapusAlasan);
+        $r->delete();
+
+        Flux::modal('hapus-pinalti')->close();
+        $this->reset(['pinaltiHapusId', 'pinaltiHapusRingkasan', 'pinaltiHapusAlasan']);
+        $this->loadSpr($this->spr->id);
+        Flux::toast(variant: 'success', text: 'Biaya pinalti kwitansi '.($nomor ?: '(tanpa nomor)').' dihapus.');
     }
 
     // ═══════════════ BIAYA TAMBAHAN UNIT ═══════════════
@@ -1989,11 +2149,92 @@ new #[Title('Detail SPR')] class extends Component
             </div>
         @endif
 
-        {{-- ═══════════════ SECTION BIAYA TAMBAHAN UNIT (terpisah dari SPR) ═══════════════ --}}
+        {{-- ═══════════════ BIAYA PINALTI (kiri) & BIAYA TAMBAHAN UNIT (kanan) ═══════════════ --}}
         @php
             $btNominal = (float) ($spr->rumah?->biaya_tambahan ?? 0);
+            $pinalti = $spr->realisasiPembayaran
+                ->whereIn('jenis', array_keys(\App\Models\Master\SprRealisasiPembayaran::JENIS_PINALTI))
+                ->sortBy([['tanggal_bayar', 'asc'], ['id', 'asc']]);
+            $bolehPinalti = auth()->user()?->can('biayatambahan.kelola')
+                && $spr->status !== 'cancelled'
+                && ! $spr->switched_to_spr_id;
+            $adaPinalti = $activeTab === 'rincian' && ($pinalti->isNotEmpty() || $bolehPinalti);
+            $adaBt = $activeTab === 'rincian' && $btNominal > 0;
         @endphp
-        @if ($activeTab === 'rincian' && $btNominal > 0)
+        @if ($adaPinalti || $adaBt)
+            {{-- Berdampingan di layar lebar; di HP bertumpuk, Pinalti di atas. Satu kotak saja tetap selebar penuh. --}}
+            <div @class(['mx-auto mt-4 grid max-w-7xl gap-4', 'lg:grid-cols-2' => $adaPinalti && $adaBt])>
+                @if ($adaPinalti)
+                    <div class="grid min-w-0">
+                <div class="rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
+                        <div class="flex items-center gap-2">
+                            <flux:icon.receipt-percent class="size-5 text-zinc-500" />
+                            <div class="text-sm font-bold">{{ __('Biaya Pinalti') }}</div>
+                            @if ($pinalti->isNotEmpty())
+                                <span class="font-mono text-xs font-semibold tabular-nums text-zinc-500">Rp {{ $fmt($pinalti->sum('jumlah')) }}</span>
+                            @endif
+                        </div>
+                        @if ($bolehPinalti)
+                            <flux:button size="xs" variant="primary" icon="plus" wire:click="openTambahPinalti">
+                                {{ __('Tambah Transaksi') }}
+                            </flux:button>
+                        @endif
+                    </div>
+                    <div class="px-4 py-3">
+                        @if ($pinalti->isEmpty())
+                            <p class="text-xs italic text-zinc-400">{{ __('Belum ada biaya ganti nama atau pindah kavling.') }}</p>
+                        @else
+                            <div class="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
+                                <table class="w-full text-xs">
+                                    <thead class="bg-zinc-50 dark:bg-zinc-800/50">
+                                        <tr class="text-left text-[10px] uppercase text-zinc-500">
+                                            <th class="px-3 py-2 font-semibold">{{ __('Tanggal') }}</th>
+                                            <th class="px-3 py-2 font-semibold">{{ __('Jenis') }}</th>
+                                            <th class="px-3 py-2 font-semibold">{{ __('No Kwitansi') }}</th>
+                                            <th class="px-3 py-2 text-right font-semibold">{{ __('Jumlah') }}</th>
+                                            <th class="px-3 py-2 font-semibold">{{ __('Keterangan') }}</th>
+                                            @if ($bolehPinalti)
+                                                <th class="px-3 py-2"></th>
+                                            @endif
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+                                        @foreach ($pinalti as $r)
+                                            <tr wire:key="pinalti-{{ $r->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
+                                                <td class="whitespace-nowrap px-3 py-1.5">{{ $r->tanggal_bayar?->format('d/m/Y') }}</td>
+                                                <td class="whitespace-nowrap px-3 py-1.5 font-semibold">{{ \App\Models\Master\SprRealisasiPembayaran::JENIS_PINALTI[$r->jenis] }}</td>
+                                                <td class="whitespace-nowrap px-3 py-1.5 font-mono">
+                                                    <a href="{{ route('marketing.spr.kuitansi', ['id' => $spr->id, 'realisasiId' => $r->id]) }}"
+                                                       target="_blank" rel="noopener"
+                                                       class="text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-400"
+                                                       title="{{ __('Buka kuitansi di tab baru') }}">{{ $r->nomor_kwitansi }}</a>
+                                                </td>
+                                                <td class="whitespace-nowrap px-3 py-1.5 text-right font-mono font-semibold tabular-nums">{{ $fmt($r->jumlah) }}</td>
+                                                <td class="max-w-xs truncate px-3 py-1.5" title="{{ $r->keterangan }}">{{ $r->keterangan ?: '—' }}</td>
+                                                @if ($bolehPinalti)
+                                                    <td class="whitespace-nowrap px-3 py-1.5 text-right">
+                                                        <flux:dropdown position="bottom" align="end">
+                                                            <flux:button size="xs" icon="ellipsis-horizontal" variant="ghost" />
+                                                            <flux:menu>
+                                                                <flux:menu.item icon="pencil" wire:click="openEditPinalti({{ $r->id }})">{{ __('Edit') }}</flux:menu.item>
+                                                                <flux:menu.separator />
+                                                                <flux:menu.item icon="trash" variant="danger" wire:click="openHapusPinalti({{ $r->id }})">{{ __('Hapus') }}</flux:menu.item>
+                                                            </flux:menu>
+                                                        </flux:dropdown>
+                                                    </td>
+                                                @endif
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+                    </div>
+                @endif
+                @if ($adaBt)
             @php
                 $btRealisasi = $spr->rumah->biayaTambahanRealisasi->sortByDesc('tanggal_bayar');
                 $btTerbayar = $btRealisasi->where('is_refunded', false)->sum('jumlah');
@@ -2003,7 +2244,7 @@ new #[Title('Detail SPR')] class extends Component
                 $btProgress = $btNominal > 0 ? min(100, ($btTerbayar / $btNominal) * 100) : 0;
             @endphp
 
-            <div class="mx-auto mt-4 max-w-7xl">
+                    <div class="grid min-w-0">
                 <div class="rounded-xl border border-amber-200 bg-white shadow-sm dark:border-amber-900/50 dark:bg-zinc-900">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50/50 px-4 py-3 dark:border-amber-900/40 dark:bg-amber-950/20">
                         <div class="flex items-center gap-2">
@@ -2117,6 +2358,8 @@ new #[Title('Detail SPR')] class extends Component
                         </div>
                     </div>
                 </div>
+                    </div>
+                @endif
             </div>
         @endif
 
@@ -2344,6 +2587,91 @@ new #[Title('Detail SPR')] class extends Component
                     <flux:button variant="danger" icon="trash" wire:click="hapusRealisasi">
                         {{ __('Hapus') }}
                     </flux:button>
+                </div>
+            </div>
+        </flux:modal>
+
+        {{-- ═══════════════════════ MODAL: TAMBAH / EDIT BIAYA PINALTI ═══════════════════════ --}}
+        <flux:modal name="biaya-pinalti" class="md:w-lg" focusable>
+            <form wire:submit="simpanPinalti" class="space-y-4">
+                <div>
+                    <flux:heading size="lg">{{ $pinaltiEditId ? __('Edit Biaya Pinalti') : __('Tambah Transaksi Biaya Pinalti') }}</flux:heading>
+                    <flux:subheading>{{ __('Kuitansinya memakai nomor urut yang sama dengan kuitansi UM.') }}</flux:subheading>
+                </div>
+
+                <flux:field>
+                    <flux:label>{{ __('Jenis Biaya') }} <span class="text-rose-500">*</span></flux:label>
+                    <div class="grid grid-cols-2 gap-2">
+                        @foreach (\App\Models\Master\SprRealisasiPembayaran::JENIS_PINALTI as $kode => $label)
+                            <label @class([
+                                'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition',
+                                'border-zinc-900 bg-zinc-50 dark:border-white dark:bg-zinc-800' => $pinaltiJenis === $kode,
+                                'border-zinc-200 hover:border-zinc-400 dark:border-zinc-700' => $pinaltiJenis !== $kode,
+                            ])>
+                                <input type="radio" wire:model.live="pinaltiJenis" value="{{ $kode }}">
+                                {{ $label }}
+                            </label>
+                        @endforeach
+                    </div>
+                    <flux:error name="pinaltiJenis" />
+                </flux:field>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <flux:field>
+                        <flux:label>{{ __('Tanggal Bayar') }} <span class="text-rose-500">*</span></flux:label>
+                        <flux:input type="date" wire:model="pinaltiTanggal" />
+                        <flux:error name="pinaltiTanggal" />
+                    </flux:field>
+                    <flux:field>
+                        <flux:label>{{ __('Nominal (Rp)') }} <span class="text-rose-500">*</span></flux:label>
+                        <x-money-input wire="pinaltiJumlah" placeholder="1.000.000" required />
+                        <flux:error name="pinaltiJumlah" />
+                    </flux:field>
+                </div>
+
+                <flux:field>
+                    <flux:label>{{ __('Metode') }} <span class="text-rose-500">*</span></flux:label>
+                    <flux:select wire:model="pinaltiMetode">
+                        <flux:select.option value="transfer">{{ __('Transfer') }}</flux:select.option>
+                        <flux:select.option value="tunai">{{ __('Tunai') }}</flux:select.option>
+                    </flux:select>
+                    <flux:error name="pinaltiMetode" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Keterangan') }}</flux:label>
+                    <flux:textarea wire:model="pinaltiKeterangan" rows="2" placeholder="{{ __('Opsional, mis. pindah dari AC-24 ke DB-18') }}" />
+                    <flux:error name="pinaltiKeterangan" />
+                </flux:field>
+
+                <div class="flex justify-end gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-700">
+                    <flux:modal.close><flux:button variant="ghost" type="button">{{ __('Batal') }}</flux:button></flux:modal.close>
+                    <flux:button variant="primary" type="submit" icon="check">
+                        {{ $pinaltiEditId ? __('Simpan Perubahan') : __('Simpan') }}
+                    </flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
+        <flux:modal name="hapus-pinalti" class="md:w-md" focusable>
+            <div class="space-y-4">
+                <div>
+                    <flux:heading size="lg">{{ __('Hapus biaya pinalti ini?') }}</flux:heading>
+                    <flux:subheading>{{ __('Baris pembayaran beserta kuitansinya hilang dari daftar.') }}</flux:subheading>
+                </div>
+                @if ($pinaltiHapusRingkasan)
+                    <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-mono text-sm text-rose-900 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-200">
+                        {{ $pinaltiHapusRingkasan }}
+                    </div>
+                @endif
+                <flux:field>
+                    <flux:label badge="{{ __('Wajib') }}">{{ __('Alasan penghapusan') }}</flux:label>
+                    <flux:input wire:model="pinaltiHapusAlasan" placeholder="{{ __('mis. salah input, dobel') }}" />
+                    <flux:error name="pinaltiHapusAlasan" />
+                </flux:field>
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close><flux:button variant="ghost">{{ __('Batal') }}</flux:button></flux:modal.close>
+                    <flux:button variant="danger" icon="trash" wire:click="hapusPinalti">{{ __('Hapus') }}</flux:button>
                 </div>
             </div>
         </flux:modal>

@@ -257,13 +257,19 @@
                         </tbody>
                     </table>
 
-                    {{-- Diskon UM & UTJ (di luar tabel, sesuai form fisik). Diskon UM sengaja
-                         dikosongkan dulu — nilai UM yang dibayar konsumen tampil di baris UM Sendiri. --}}
+                    {{-- Diskon UM & UTJ (di luar tabel, sesuai form fisik). Diskon UM = seluruh potongan
+                         promo yang ditanggung developer (10 Des 2026): UTJ 1 juta yang dibayar konsumen
+                         100 ribu tertulis Diskon UM 900 ribu. Tanpa promo, barisnya tetap garis kosong. --}}
+                    @php $diskonUm = $spr->totalPromo(); @endphp
                     <div class="px-3 py-2 text-[11px]">
                         <div class="flex items-baseline gap-2">
                             <span class="w-40 shrink-0 font-semibold text-zinc-700 dark:text-zinc-200">Diskon UM</span>
-                            <span class="text-zinc-400">: (Rp.</span>
-                            <span class="w-40 border-b-2 border-dotted border-zinc-500"></span>
+                            <span class="whitespace-nowrap text-zinc-400">: (Rp.</span>
+                            @if ($diskonUm > 0)
+                                <span class="min-w-0 flex-1 border-b-2 border-dotted border-zinc-500 font-mono font-bold tabular-nums text-zinc-900 dark:text-white">{{ $fmt($diskonUm) }}</span>
+                            @else
+                                <span class="min-w-0 flex-1 border-b-2 border-dotted border-zinc-500"></span>
+                            @endif
                             <span class="text-zinc-400">)</span>
                         </div>
                     </div>

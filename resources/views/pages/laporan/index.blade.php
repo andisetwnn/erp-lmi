@@ -797,6 +797,8 @@ public function setPeriod(string $p): void
         $realisasiPerSales = SprRealisasiPembayaran::query()
             ->join('spr', 'spr.id', '=', 'spr_realisasi_pembayaran.spr_id')
             ->whereBetween('spr_realisasi_pembayaran.tanggal_bayar', [$from, $to])
+            // Biaya Pinalti konsumen bukan hasil penjualan sales.
+            ->whereNotIn('spr_realisasi_pembayaran.jenis', array_keys(SprRealisasiPembayaran::JENIS_PINALTI))
             ->when($this->filterProyek, fn ($q) => $q->join('rumah', 'rumah.id', '=', 'spr.rumah_id')->where('rumah.proyek_id', $this->filterProyek))
             ->selectRaw('spr.sales_id, SUM(spr_realisasi_pembayaran.jumlah) as total_masuk')
             ->groupBy('spr.sales_id')
@@ -1248,7 +1250,7 @@ public function setPeriod(string $p): void
                                     <td class="px-3 py-2">
                                         @php
                                             $badge = $r->jenis === 'bf' ? 'purple' : ($r->jenis === 'um' ? 'blue' : ($r->jenis === 'sbum' ? 'emerald' : 'indigo'));
-                                            $jenisLabel = ['bf' => 'UTJ', 'um' => 'UM', 'sbum' => 'SBUM', 'kpr' => 'KPR'][$r->jenis] ?? strtoupper($r->jenis);
+                                            $jenisLabel = $r->labelSingkat();
                                         @endphp
                                         <span class="rounded bg-{{ $badge }}-100 px-1.5 py-0.5 text-[10px] font-semibold text-{{ $badge }}-700">{{ $jenisLabel }}</span>
                                     </td>
