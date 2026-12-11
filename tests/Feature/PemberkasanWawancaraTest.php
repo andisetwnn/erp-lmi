@@ -9,6 +9,7 @@ use App\Models\Master\Spr;
 use App\Models\Master\SprPemberkasan;
 use App\Models\Master\TipeRumah;
 use App\Models\User;
+use App\Support\ProyekAktif;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -156,4 +157,33 @@ it('tidak bisa diisi tanpa hak kelola pemberkasan', function () {
         ->assertForbidden();
 
     expect(SprPemberkasan::where('spr_id', $this->spr->id)->exists())->toBeFalse();
+});
+
+it('mengisi masa berlaku SP3K tiga bulan sesudah tanggal SP3K', function () {
+    // Keputusan 11 Des 2026: SP3K berlaku 3 bulan (sebelumnya otomatis +90 hari).
+    $this->actingAs($this->admin);
+
+    Livewire::test('pages::pemberkasan.input')
+        ->call('openField', $this->spr->id, 'sp3k')
+        ->set('val_sp3k_tanggal', '2026-10-14')
+        ->assertSet('val_sp3k_expired', '2027-01-14');
+});
+
+it('hanya mengingatkan SP3K kedaluwarsa yang belum akad', function () {
+    $this->actingAs($this->admin);
+    session([ProyekAktif::SESI => $this->proyek->id]);
+    SprPemberkasan::create([
+        'spr_id' => $this->spr->id, 'bm_tanggal' => '2026-01-05', 'wcr_tanggal' => '2026-01-10',
+        'sp3k_tanggal' => '2026-01-20', 'sp3k_expired' => '2026-04-20', 'sp3k_nominal' => 179_000_000,
+    ]);
+
+    Livewire::test('pages::pemberkasan.input')->assertSee('Expired');
+
+    $this->spr->update(['status' => 'akad', 'tgl_akad' => '2026-04-01']);
+
+    // SPR akad tampil di tab Akad — tetap terlihat, tapi tanpa tanda kedaluwarsa.
+    Livewire::test('pages::pemberkasan.input')
+        ->set('tab', 'akad')
+        ->assertSee('KONSUMEN WC01')
+        ->assertDontSee('Expired');
 });

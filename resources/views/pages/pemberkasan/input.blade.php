@@ -158,9 +158,9 @@ new #[Title('Input Pemberkasan')] class extends Component
         if (str_starts_with($property, 'val_')) {
             $this->peringatanUrutan = [];
         }
-        // Auto-fill sp3k_expired = sp3k_tanggal + 90 hari kalau belum di-set
+        // Masa berlaku SP3K = 3 bulan sejak tanggal SP3K (keputusan 11 Des 2026), terisi bila belum diisi.
         if ($property === 'val_sp3k_tanggal' && $this->val_sp3k_tanggal && ! $this->val_sp3k_expired) {
-            $this->val_sp3k_expired = \Carbon\Carbon::parse($this->val_sp3k_tanggal)->addDays(90)->toDateString();
+            $this->val_sp3k_expired = \Carbon\Carbon::parse($this->val_sp3k_tanggal)->addMonths(3)->toDateString();
         }
         // Auto-format Nominal SP3K dengan separator ribuan (179000000 -> 179.000.000)
         if ($property === 'val_sp3k_nominal') {
@@ -915,7 +915,8 @@ new #[Title('Input Pemberkasan')] class extends Component
                                                     </button>
                                                 @endif
                                             </div>
-                                            @if ($p->sp3k_expired && $sp3kExpIn !== null)
+                                            {{-- Yang sudah akad tidak perlu diingatkan soal masa berlaku SP3K. --}}
+                                            @if ($p->sp3k_expired && $sp3kExpIn !== null && $s->status !== 'akad')
                                                 <div class="text-[10px] rounded px-1 inline-block {{ $sp3kCls }}">
                                                     @if ($sp3kExpIn < 0)
                                                         Expired {{ abs($sp3kExpIn) }}h lalu
@@ -1051,7 +1052,7 @@ new #[Title('Input Pemberkasan')] class extends Component
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <flux:input type="date" wire:model.live="val_sp3k_tanggal" label="Tanggal SP3K" required />
                     <flux:input wire:model="val_sp3k_nomor" label="Nomor SP3K" placeholder="opsional" />
-                    <flux:input type="date" wire:model="val_sp3k_expired" label="Expired (auto +90h)" />
+                    <flux:input type="date" wire:model="val_sp3k_expired" label="Berlaku sampai (otomatis +3 bulan)" />
                     <flux:input wire:model.live.debounce.300ms="val_sp3k_nominal" label="Nominal KPR Disetujui (Rp)" placeholder="0" required inputmode="numeric" description="Ketik angka saja, separator dot otomatis." />
                 </div>
                 <div>
