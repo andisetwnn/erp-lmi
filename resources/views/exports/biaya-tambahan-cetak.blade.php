@@ -50,7 +50,9 @@
     <style>
         @page { size: A4 portrait; margin: 15mm 17mm; }
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; color: #111; }
+        /* Margin kertas dari @page. Jangan beri margin pada html: DomPDF memasang margin
+           @page lewat elemen html, jadi html { margin: 0 } membuat isi PDF mepet ke tepi. */
+        body { margin: 0; padding: 0; color: #111; }
         body { font-family: Calibri, Carlito, Arial, Helvetica, sans-serif; font-size: 11.5pt; line-height: 1.4; }
         p { margin: 0; }
         table { border-collapse: collapse; }
@@ -102,6 +104,7 @@
         .jadwal .rekening { margin-top: 6mm; font-style: italic; }
 
         @if (! $untukPdf)
+            html { margin: 0; padding: 0; }
             html, body { background: #e5e5e5; }
             .print-toolbar { position: sticky; top: 0; z-index: 10; display: flex; justify-content: center; gap: 10px; padding: 10px; background: #fff; border-bottom: 1px solid #ddd; font-family: 'Segoe UI', Arial, sans-serif; }
             .print-toolbar .btn { border: 1px solid #d4d4d4; background: #fff; padding: 6px 16px; font-size: 13px; font-weight: 600; border-radius: 6px; cursor: pointer; color: #333; }
