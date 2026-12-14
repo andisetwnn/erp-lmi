@@ -63,13 +63,15 @@ function sheetProgres(Worksheet $sheet, int $barisJudul, int $kolomAwal, array $
  * Sheet REKAP seperti berkas asli: tabel SPK rumah (dengan kolom LOT), lalu tabel SPK
  * infrastruktur tanpa kolom LOT yang tidak boleh ikut terbaca.
  *
- * @param  list<array{0: string, 1: string, 2: string, 3: int, 4: string, 5: string, 6?: int}>  $baris  [lot, subcon, nomor, vol, type blok, ket, tanggal seri]
+ * @param  list<array{0: string, 1: string, 2: string, 3: int, 4: string, 5: string, 6?: ?int, 7?: float, 8?: float}>  $baris  [lot, subcon, nomor, vol, type blok, ket, tanggal seri, rencana, minggu lalu]
  */
 function sheetRekap(Worksheet $sheet, int $barisJudul, array $baris): void
 {
-    foreach (['A' => 'NO', 'B' => 'SUB-CONT', 'C' => 'LOT', 'D' => 'SPK/ADD', 'E' => 'VOL', 'F' => 'SAT', 'G' => 'TYPE BLOK ', 'M' => 'KET'] as $kolom => $teks) {
+    foreach (['A' => 'NO', 'B' => 'SUB-CONT', 'C' => 'LOT', 'D' => 'SPK/ADD', 'E' => 'VOL', 'F' => 'SAT', 'G' => 'TYPE BLOK ', 'H' => 'PROGRES ', 'K' => "RENCANA \nPROGRESS", 'M' => 'KET'] as $kolom => $teks) {
         $sheet->setCellValue($kolom.$barisJudul, $teks);
     }
+    $sheet->setCellValue('H'.($barisJudul + 1), 'MINGGU LALU');
+    $sheet->setCellValue('I'.($barisJudul + 1), 'MINGGU SEKARANG');
     $sheet->setCellValue('O'.($barisJudul + 1), 'TANGGAL SPK');
     $sheet->setCellValue('A'.($barisJudul + 2), 'PEMBANGUNAN RUMAH');
 
@@ -78,6 +80,8 @@ function sheetRekap(Worksheet $sheet, int $barisJudul, array $baris): void
         $sheet->fromArray([$i + 1, $b[1], $b[0], $b[2], $b[3], 'UNIT', $b[4]], null, 'A'.$r);
         $sheet->setCellValue('M'.$r, $b[5]);
         $sheet->setCellValue('O'.$r, $b[6] ?? null);
+        $sheet->setCellValue('K'.$r, $b[7] ?? null);
+        $sheet->setCellValue('H'.$r, $b[8] ?? null);
     }
 
     $infra = $barisJudul + 5 + count($baris);
@@ -85,7 +89,7 @@ function sheetRekap(Worksheet $sheet, int $barisJudul, array $baris): void
     $sheet->fromArray([1, 'Edi p', 'Add 001/LMI-GA/SPK/IV/2026', null, 34494], null, 'A'.($infra + 1));
 }
 
-function berkasProgresTiruan(): string
+function berkasProgresTiruan(float $progres5A = 87.27): string
 {
     $buku = new Spreadsheet;
     $buku->removeSheetByIndex(0);
@@ -93,7 +97,7 @@ function berkasProgresTiruan(): string
     // Rangkuman dan jadwal punya kata Blok/No juga, tapi bukan progres per unit.
     // REKAP terbaru tidak lagi memuat lot yang sudah selesai; ARSIP REKAP masih.
     sheetRekap($buku->createSheet()->setTitle('REKAP'), 6, [
-        ['5A', 'Denny C H ', '039/LMI-GA/SPK/IX/2026', 2, 'Ac,15 s/d 16 Type Arjuna (30/60)', 'On Progress', 46062],
+        ['5A', 'Denny C H ', '039/LMI-GA/SPK/IX/2026', 2, 'Ac,15 s/d 16 Type Arjuna (30/60)', 'On Progress', 46062, 0.85, 0.8381],
         ['5B', 'Denny C H ', '040A/LMI-GA/SPK/IX/2026', 2, 'Cb.09,10 Type Arjuna (30/60)', 'On Progress'],
         ['4E', 'Atthaya N', '029/LMI-GA/SPK/VII/2026', 2, 'Ad 17, Bb 01 Type Bima (30+/60 & 78)', 'On Progress'],
         ['5D', 'Kastari ', '042/LMI-GA/SPK/IX/2026', 1, 'Ad 01 Type Bima (30+/60 & 78)', 'On Progress'],
@@ -107,7 +111,7 @@ function berkasProgresTiruan(): string
     sheetProgres($buku->createSheet()->setTitle('TIME SCHEDULE EKO AE'), 8, 8, [['AC', 15, 10]]);
 
     sheetProgres($buku->createSheet()->setTitle('Fatimah Azzahra 1 AA '), 8, 8, [['Aa', 1, 100], ['Aa', 2, 100]], 'sama');
-    sheetProgres($buku->createSheet()->setTitle('Denny Lot 5A Blok(AC)'), 10, 5, [['AC', 15, 87.27], ['AC', 16, 87.27]]);
+    sheetProgres($buku->createSheet()->setTitle('Denny Lot 5A Blok(AC)'), 10, 5, [['AC', 15, $progres5A], ['AC', 16, $progres5A]]);
     sheetProgres($buku->createSheet()->setTitle('Denny Lot 5B Blok(Cb)'), 9, 5, [['CB', 9, 79.98], ['CB', 10, 79.77]], 'blok');
     sheetProgres($buku->createSheet()->setTitle('Atthaya N Lot 4 Bima'), 8, 8, [['BB', 1, 89.74], ['AD', 17, 92.97]], 'sama');
     sheetProgres($buku->createSheet()->setTitle('Kastari Lot 5D AD 17 bima '), 8, 8, [['AD', 17, 80.01]], 'sama');
@@ -387,4 +391,65 @@ it('menyembunyikan ubah manual di Data Rumah karena sumbernya unggahan mingguan'
         ->assertSee('Unggah Progres')
         ->assertDontSeeHtml('openUpdate(')
         ->assertDontSeeHtml('wire:model.live="terpilih"');
+});
+
+it('menyimpan rekap per SPK tiap unggahan dan menghitung kenaikan dari minggu sebelumnya', function () {
+    rumahProgres('AC', '15', 80, 6);
+    rumahProgres('AC', '16', 80, 6);
+    $svc = app(ProgresTeknikService::class);
+
+    $pertama = $svc->simpan($this->proyekId, $svc->baca($this->berkas), '2026-12-09', 'a.xlsx', null, null);
+    $rekap = ProgresTeknikService::rekapMingguan($pertama);
+    $lot5a = collect($rekap['baris'])->firstWhere('lot', '5A');
+
+    // Unggahan pertama: minggu lalu dari kolom REKAP; lot lama yang tinggal di ARSIP tidak ikut.
+    expect($lot5a)->toMatchArray(['progres' => 87.27, 'progres_lalu' => 83.81, 'kenaikan' => 3.46, 'rencana' => 85.0, 'deviasi' => 2.27, 'keterangan' => 'On Progress'])
+        ->and(collect($rekap['baris'])->pluck('lot'))->not->toContain('1');
+
+    $berkasKedua = berkasProgresTiruan(90);
+    $kedua = $svc->simpan($this->proyekId, $svc->baca($berkasKedua), '2026-12-16', 'b.xlsx', null, null);
+    @unlink($berkasKedua);
+
+    $lot5a = collect(ProgresTeknikService::rekapMingguan($kedua)['baris'])->firstWhere('lot', '5A');
+
+    expect($lot5a)->toMatchArray(['progres' => 90.0, 'progres_lalu' => 87.27, 'kenaikan' => 2.73]);
+});
+
+it('menampilkan rekap mingguan dan mengunduh PDF-nya bagi yang boleh melihat SPK', function () {
+    rumahProgres('AC', '15', 80, 6);
+    rumahProgres('AC', '16', 80, 6);
+    $svc = app(ProgresTeknikService::class);
+    $svc->simpan($this->proyekId, $svc->baca($this->berkas), '2026-12-09', 'a.xlsx', null, null);
+
+    $direktur = User::factory()->create();
+    $direktur->assignRole('direktur');
+
+    Livewire::actingAs($direktur)->test('pages::teknik.rekap-mingguan')
+        ->assertSee('039/LMI-GA/SPK/IX/2026')
+        ->assertSee('87,27%')
+        ->assertSee('+3,46%')
+        ->call('unduhPdf')
+        ->assertFileDownloaded('Rekap Progress Mingguan 2026-12-09.pdf');
+
+    $adminKpr = User::factory()->create();
+    $adminKpr->assignRole('admin-kpr');
+    $this->actingAs($adminKpr)->get(route('teknik.rekap-mingguan'))->assertForbidden();
+});
+
+it('menampilkan SPK berjalan di dashboard teknik dan mengingatkan bila lama tidak diunggah', function () {
+    rumahProgres('AC', '15', 80, 6);
+    rumahProgres('AC', '16', 80, 6);
+    $svc = app(ProgresTeknikService::class);
+    $unggahan = $svc->simpan($this->proyekId, $svc->baca($this->berkas), now()->subDays(2)->toDateString(), 'a.xlsx', null, null);
+    $teknik = adminTeknik();
+
+    Livewire::actingAs($teknik)->test('pages::dashboard.teknik')
+        ->assertSee('SPK Berjalan')
+        ->assertSee('Lot 5A · Denny C H')
+        ->assertDontSee('Saatnya unggah progres minggu ini');
+
+    $unggahan->update(['tanggal_progres' => now()->subDays(10)->toDateString()]);
+
+    Livewire::actingAs($teknik)->test('pages::dashboard.teknik')
+        ->assertSee('Saatnya unggah progres minggu ini');
 });

@@ -322,6 +322,10 @@
                                                :current="request()->routeIs('teknik.spk.*')" :badge="$spkMenunggu ?: null" wire:navigate>
                                 {{ __('SPK') }}
                             </flux:sidebar.item>
+                            <flux:sidebar.item icon="chart-bar" :href="route('teknik.rekap-mingguan')"
+                                               :current="request()->routeIs('teknik.rekap-mingguan')" wire:navigate>
+                                {{ __('Rekap Mingguan') }}
+                            </flux:sidebar.item>
                         @endcan
                         @can('teknik.bobot.kelola')
                             <flux:sidebar.item icon="scale" :href="route('teknik.bobot.index')"

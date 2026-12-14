@@ -22,6 +22,7 @@ class ProgresTeknikUnggahan extends Model
         'jumlah_unit',
         'jumlah_diperbarui',
         'ringkasan',
+        'rekap_spk',
         'dilewati',
         'uploaded_by_user_id',
     ];
@@ -33,6 +34,7 @@ class ProgresTeknikUnggahan extends Model
             'jumlah_unit' => 'integer',
             'jumlah_diperbarui' => 'integer',
             'ringkasan' => 'array',
+            'rekap_spk' => 'array',
             'dilewati' => 'array',
         ];
     }
@@ -45,6 +47,12 @@ class ProgresTeknikUnggahan extends Model
     public function uploadedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by_user_id');
+    }
+
+    /** Unggahan tepat sebelum ini di proyek yang sama — sumber angka "minggu lalu". */
+    public function sebelumnya(): ?self
+    {
+        return static::where('proyek_id', $this->proyek_id)->where('id', '<', $this->id)->latest('id')->first();
     }
 
     /** Unggahan paling akhir untuk satu proyek — itu keadaan progres yang sedang berlaku. */

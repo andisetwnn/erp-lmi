@@ -55,7 +55,8 @@ class ProgresTeknikService
     /** Judul kolom tabel SPK rumah di sheet REKAP. */
     private const KOLOM_REKAP = [
         'SUB-CONT' => 'subcon', 'LOT' => 'lot', 'SPK/ADD' => 'nomor', 'VOL' => 'vol',
-        'TYPE BLOK' => 'teks', 'KET' => 'ket', 'TANGGAL SPK' => 'tanggal',
+        'TYPE BLOK' => 'teks', 'KET' => 'ket', 'TANGGAL SPK' => 'tanggal', 'RENCANA PROGRESS' => 'rencana',
+        'MINGGU LALU' => 'lalu',
     ];
 
     private const BULAN = [
@@ -127,7 +128,7 @@ class ProgresTeknikService
         $spk = [];
         foreach ($rekap as $r) {
             foreach ($r['spk'] as $s) {
-                $spk[self::kunciNomor($s['nomor'])] ??= $s;
+                $spk[self::kunciNomor($s['nomor'])] ??= $s + ['arsip' => $r['arsip']];
             }
         }
 
@@ -319,6 +320,9 @@ class ProgresTeknikService
                 'teks' => $teksBlok,
                 'blok' => self::blokDariTeks($teksBlok),
                 'selesai' => isset($kolom['ket']) && stripos((string) $nilai($kolom['ket'], $r), 'selesai') !== false,
+                'ket' => isset($kolom['ket']) ? trim((string) $nilai($kolom['ket'], $r)) : '',
+                'rencana' => isset($kolom['rencana']) ? self::persenRekap($nilai($kolom['rencana'], $r)) : null,
+                'lalu' => isset($kolom['lalu']) ? self::persenRekap($nilai($kolom['lalu'], $r)) : null,
                 'tanggal' => self::tanggalSpk($tanggal, $nomor),
             ];
         }
@@ -452,6 +456,95 @@ class ProgresTeknikService
         $tipe = preg_match('/type\s+(.+)$/i', $spk['teks'], $m) ? trim($m[1]) : '';
 
         return 'Lot '.$spk['lot'].($tipe !== '' ? ' · '.$tipe : '');
+    }
+
+    /** Persen di REKAP tersimpan sebagai pecahan (0,85 = 85%); angka di atas 1,5 dianggap sudah persen. */
+    private static function persenRekap(mixed $nilai): ?float
+    {
+        if (! is_numeric($nilai)) {
+            return null;
+        }
+
+        return round((float) $nilai <= 1.5 ? (float) $nilai * 100 : (float) $nilai, 2);
+    }
+
+    /**
+     * Rekap per SPK saat ini: progres = rata-rata progres unitnya di Data Rumah (cara
+     * REKAP Excel menghitungnya), rencana & keterangan dari sheet REKAP. Disimpan di
+     * setiap unggahan supaya minggu berikutnya punya angka "minggu lalu".
+     *
+     * @param  array<string, mixed>  $bacaan  hasil baca()
+     * @return list<array{spk_id: int, nomor: string, judul: string, lot: string, subcon: string, vol: int, teks: string, progres: ?float, rencana: ?float, lalu_rekap: ?float, ket: ?string, arsip: bool}>
+     */
+    public function rekapSpk(int $proyekId, array $bacaan): array
+    {
+        $spk = collect($bacaan['spk'] ?? [])->filter(fn ($s) => $s['sheet'] !== null);
+        $model = Spk::with(['units.rumah:id,progres_fisik', 'subcon:id,nama'])
+            ->where('proyek_id', $proyekId)
+            ->whereIn('nomor', $spk->pluck('nomor'))
+            ->get()
+            ->keyBy(fn (Spk $m) => self::kunciNomor($m->nomor));
+
+        return $spk->map(function ($s) use ($model) {
+            $m = $model->get(self::kunciNomor($s['nomor']));
+            if (! $m) {
+                return null;
+            }
+            $progres = $m->units->isEmpty() ? null : round((float) $m->units->avg(fn (SpkUnit $u) => (float) $u->rumah?->progres_fisik), 2);
+
+            return [
+                'spk_id' => $m->id, 'nomor' => $m->nomor, 'judul' => $m->judul, 'lot' => $s['lot'],
+                'subcon' => $m->subcon?->nama ?? $s['subcon'], 'vol' => $s['vol'] ?? $m->units->count(),
+                'teks' => $s['teks'], 'progres' => $progres, 'rencana' => $s['rencana'] ?? null, 'lalu_rekap' => $s['lalu'] ?? null,
+                'ket' => ($s['ket'] ?? '') !== '' ? $s['ket'] : null, 'arsip' => (bool) ($s['arsip'] ?? false),
+            ];
+        })->filter()->values()->all();
+    }
+
+    /**
+     * Rekap Progress Mingguan satu unggahan, seperti PDF REKAP Admin Teknik: hanya SPK
+     * yang tercantum di sheet REKAP minggu itu (lot lama yang tinggal di ARSIP tidak).
+     * Minggu lalu = unggahan sebelumnya; kenaikan & deviasi dihitung di sini.
+     *
+     * @return array{unggahan: ProgresTeknikUnggahan, sebelumnya: ?ProgresTeknikUnggahan, baris: list<array<string, mixed>>, ringkasan: array{rumah: int, spk: int, rata_kenaikan: ?float, per_minggu: ?float}}
+     */
+    public static function rekapMingguan(ProgresTeknikUnggahan $unggahan): array
+    {
+        $sebelumnya = $unggahan->sebelumnya();
+        $lalu = collect($sebelumnya?->rekap_spk ?? [])->keyBy('spk_id');
+        $sebelumnya = $lalu->isEmpty() ? null : $sebelumnya;
+
+        $baris = collect($unggahan->rekap_spk ?? [])
+            ->reject(fn ($r) => $r['arsip'])
+            ->map(function ($r) use ($lalu) {
+                // Tanpa pendahulu yang menyimpan rekap (unggahan pertama, atau SPK baru),
+                // pakai kolom "minggu lalu" di REKAP berkas yang sama.
+                $progresLalu = $lalu->get($r['spk_id'])['progres'] ?? ($r['lalu_rekap'] ?? null);
+
+                return $r + [
+                    'progres_lalu' => $progresLalu,
+                    'kenaikan' => $progresLalu !== null && $r['progres'] !== null ? round($r['progres'] - $progresLalu, 2) : null,
+                    'deviasi' => $r['rencana'] !== null && $r['progres'] !== null ? round($r['progres'] - $r['rencana'], 2) : null,
+                    'keterangan' => $r['ket'] ?? (($r['progres'] ?? 0) >= 100 ? 'Selesai' : 'On Progress'),
+                ];
+            })->values();
+
+        $kenaikan = $baris->pluck('kenaikan')->filter(fn ($k) => $k !== null);
+        $rumah = (int) $baris->sum('vol');
+        $rata = $kenaikan->isEmpty() ? null : round($kenaikan->avg(), 2);
+
+        return [
+            'unggahan' => $unggahan,
+            'sebelumnya' => $sebelumnya,
+            'baris' => $baris->all(),
+            'ringkasan' => [
+                'rumah' => $rumah,
+                'spk' => $baris->count(),
+                'rata_kenaikan' => $rata,
+                // Rumus REKAP Excel: rumah dalam SPK × rata-rata kenaikan mingguan.
+                'per_minggu' => $rata === null ? null : round($rumah * $rata / 100, 2),
+            ],
+        ];
     }
 
     /**
@@ -694,6 +787,7 @@ class ProgresTeknikService
                 'jumlah_unit' => count($hasil['unit']),
                 'jumlah_diperbarui' => $hasil['jumlah']['diperbarui'],
                 'ringkasan' => $hasil['jumlah'],
+                'rekap_spk' => $this->rekapSpk($proyekId, $bacaan),
                 'dilewati' => array_filter([
                     'ganda' => $hasil['ganda'],
                     'tak_dikenal' => $hasil['tak_dikenal'],

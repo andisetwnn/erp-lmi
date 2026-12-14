@@ -263,6 +263,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         });
         Route::middleware('permission:teknik.spk.lihat')->group(function () {
             Route::livewire('spk', 'pages::teknik.spk')->name('spk.index');
+            // Rekap Progress Mingguan per SPK dari unggahan Excel Teknik (14 Des 2026).
+            Route::livewire('rekap-mingguan', 'pages::teknik.rekap-mingguan')->name('rekap-mingguan');
             Route::livewire('spk/{id}', 'pages::teknik.spk-show')->whereNumber('id')->name('spk.show');
         });
     });
