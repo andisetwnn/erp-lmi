@@ -475,7 +475,7 @@ it('menyusun progres semua unit per LOT dari SPK di REKAP dan mengunduhnya dalam
         ->and($sheet->rangeToArray('A5:D5', null, false, false)[0])->toEqual([2, 'AC 15', 0.8727, '5A']);
 });
 
-it('menampilkan progres semua unit dengan pencarian kode unit bagi yang boleh melihat Data Rumah', function () {
+it('menampilkan progres semua unit dengan pencarian kode unit bagi yang boleh melihat SPK', function () {
     foreach ([['AC', '15'], ['AC', '16'], ['CB', '9'], ['CB', '10'], ['BB', '1']] as [$blok, $nomor]) {
         rumahProgres($blok, $nomor);
     }
@@ -494,6 +494,11 @@ it('menampilkan progres semua unit dengan pencarian kode unit bagi yang boleh me
         ->assertSee('AC-16')
         ->call('unduhExcel')
         ->assertFileDownloaded('PROGRES SEMUA UNIT 2026-12-09.xlsx');
+
+    // Sama dengan Rekap Mingguan: cukup izin lihat SPK (Direktur di prod tidak memegang izin Data Rumah).
+    $hanyaSpk = User::factory()->create();
+    $hanyaSpk->givePermissionTo('teknik.spk.lihat');
+    $this->actingAs($hanyaSpk)->get(route('teknik.progres-unit'))->assertOk();
 
     $adminKpr = User::factory()->create();
     $adminKpr->assignRole('admin-kpr');

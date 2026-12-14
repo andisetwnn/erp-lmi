@@ -280,20 +280,10 @@
                 @canany(['matrix.lihat', 'matrix.kelola'])
                     <flux:sidebar.group :heading="__('Matrix')" icon="table-cells" expandable
                                         :expanded="request()->routeIs('matrix.*')">
-                        <flux:sidebar.item icon="chart-bar" :href="route('matrix.monitoring-akad')"
-                                           :current="request()->routeIs('matrix.monitoring-akad')" wire:navigate>
+                        <flux:sidebar.item icon="chart-bar" :href="route('matrix.sistem')"
+                                           :current="request()->routeIs('matrix.*')" wire:navigate>
                             {{ __('Laporan') }}
                         </flux:sidebar.item>
-                        <flux:sidebar.item icon="circle-stack" :href="route('matrix.sistem')"
-                                           :current="request()->routeIs('matrix.sistem')" wire:navigate>
-                            {{ __('Sistem') }}
-                        </flux:sidebar.item>
-                        @can('matrix.kelola')
-                            <flux:sidebar.item icon="arrow-up-tray" :href="route('matrix.upload')"
-                                               :current="request()->routeIs('matrix.upload')" wire:navigate>
-                                {{ __('Unggah') }}
-                            </flux:sidebar.item>
-                        @endcan
                     </flux:sidebar.group>
                 @endcanany
 
@@ -304,10 +294,6 @@
                             <flux:sidebar.item icon="home-modern" :href="route('teknik.rumah.index')"
                                                :current="request()->routeIs('teknik.rumah.*')" wire:navigate>
                                 {{ __('Data Rumah') }}
-                            </flux:sidebar.item>
-                            <flux:sidebar.item icon="squares-2x2" :href="route('teknik.progres-unit')"
-                                               :current="request()->routeIs('teknik.progres-unit')" wire:navigate>
-                                {{ __('Progres Semua Unit') }}
                             </flux:sidebar.item>
                         @endcan
                         @can('teknik.rumah.update')
@@ -329,6 +315,10 @@
                             <flux:sidebar.item icon="chart-bar" :href="route('teknik.rekap-mingguan')"
                                                :current="request()->routeIs('teknik.rekap-mingguan')" wire:navigate>
                                 {{ __('Rekap Mingguan') }}
+                            </flux:sidebar.item>
+                            <flux:sidebar.item icon="squares-2x2" :href="route('teknik.progres-unit')"
+                                               :current="request()->routeIs('teknik.progres-unit')" wire:navigate>
+                                {{ __('Progres Semua Unit') }}
                             </flux:sidebar.item>
                         @endcan
                         @can('teknik.bobot.kelola')

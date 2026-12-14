@@ -114,7 +114,7 @@ it('menampilkan tab Mikro dengan rentang 80–100% dan tab Akad', function () {
     sprMx(unitMx('MZ', '2', ['lot' => 1, 'progres_fisik' => 40]), 'KONSUMEN MAKRO');
     sprMx(unitMx('MZ', '3', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN SUDAH AKAD', ['status' => 'akad']);
 
-    $this->get(route('matrix.sistem'))->assertOk()->assertSee('Matrix Sistem');
+    $this->get(route('matrix.sistem'))->assertOk()->assertSee('Laporan Matrix');
 
     Livewire::test('pages::matrix.sistem')
         ->assertSee('KONSUMEN MIKRO')

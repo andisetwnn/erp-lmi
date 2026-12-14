@@ -50,7 +50,7 @@ new #[Title('Progres Semua Unit')] class extends Component
 
     public function unduhExcel(): mixed
     {
-        abort_unless(auth()->user()?->can('teknik.rumah.lihat'), 403);
+        abort_unless(auth()->user()?->can('teknik.spk.lihat'), 403);
 
         $unggahan = $this->unggahan();
         if (! $unggahan) {

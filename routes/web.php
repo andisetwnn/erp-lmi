@@ -240,16 +240,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 ->name('rencana-akad.export.xlsx')->where('id', '[0-9]+');
         });
 
-    // MATRIX — laporan Mikro/Makro/Non Lot dari berkas Excel yang diunggah.
-    // Sementara sampai datanya bisa dirangkai langsung dari transaksi di sistem.
-    Route::prefix('matrix')->name('matrix.')->group(function () {
-        Route::middleware('permission:matrix.kelola')->group(function () {
-            Route::livewire('unggah', 'pages::matrix.upload')->name('upload');
-        });
-        Route::middleware('permission:matrix.lihat|matrix.kelola')->group(function () {
-            Route::livewire('monitoring-akad', 'pages::matrix.monitoring-akad')->name('monitoring-akad');
-            Route::livewire('sistem', 'pages::matrix.sistem')->name('sistem');
-        });
+    // MATRIX — laporan Mikro/Makro/Non Lot/Akad langsung dari data sistem. Sejak 14 Des 2026
+    // berkas Excel Matrix tidak diunggah lagi; alamat laporan unggahan & halaman unggah lama
+    // dialihkan ke sini supaya tautan yang tersimpan tidak putus.
+    Route::prefix('matrix')->name('matrix.')->middleware('permission:matrix.lihat|matrix.kelola')->group(function () {
+        Route::livewire('sistem', 'pages::matrix.sistem')->name('sistem');
+        Route::redirect('monitoring-akad', '/matrix/sistem')->name('monitoring-akad');
+        Route::redirect('unggah', '/matrix/sistem')->name('upload');
     });
 
     // TEKNIK — Admin Teknik input progres fisik + LOT rumah (view tanpa harga)
@@ -265,13 +262,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::livewire('spk', 'pages::teknik.spk')->name('spk.index');
             // Rekap Progress Mingguan per SPK dari unggahan Excel Teknik (14 Des 2026).
             Route::livewire('rekap-mingguan', 'pages::teknik.rekap-mingguan')->name('rekap-mingguan');
+            Route::livewire('progres-unit', 'pages::teknik.progres-unit')->name('progres-unit');
             Route::livewire('spk/{id}', 'pages::teknik.spk-show')->whereNumber('id')->name('spk.show');
         });
     });
 
     Route::middleware('permission:teknik.rumah.lihat')->prefix('teknik')->name('teknik.')->group(function () {
         Route::livewire('rumah', 'pages::teknik.rumah')->name('rumah.index');
-        Route::livewire('progres-unit', 'pages::teknik.progres-unit')->name('progres-unit');
         // Excel progres mingguan Admin Teknik — sumber progres & LOT sejak 10 Des 2026.
         Route::livewire('unggah-progres', 'pages::teknik.unggah-progres')
             ->middleware('permission:teknik.rumah.update')->name('unggah-progres');

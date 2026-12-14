@@ -542,28 +542,17 @@ it('menutup laporan Matrix dari role yang tidak berhak', function () {
     $this->actingAs($teknik)->get(route('matrix.upload'))->assertForbidden();
 });
 
-it('hanya membolehkan super admin mengunggah', function () {
-    // Matrix disusun manual dan menimpa isi laporan, jadi unggahnya sengaja
-    // dipegang satu pintu. Role lain cukup melihat hasilnya.
-    $super = User::factory()->create();
-    $super->assignRole('super-admin');
-    $this->actingAs($super)->get(route('matrix.upload'))->assertOk();
-
-    foreach (['admin-kpr', 'finance', 'project-manager', 'admin-sales'] as $peran) {
+it('mengalihkan laporan unggahan dan halaman unggah Matrix ke Laporan Matrix dari sistem', function () {
+    // Sejak 14 Des 2026 berkas Excel Matrix tidak diunggah lagi; alamat lama tetap terbuka
+    // supaya tautan yang tersimpan langsung sampai ke laporan dari data sistem.
+    foreach (['super-admin', 'direktur', 'admin-kpr', 'finance', 'project-manager', 'admin-sales'] as $peran) {
         $user = User::factory()->create();
         $user->assignRole($peran);
 
-        $this->actingAs($user)->get(route('matrix.monitoring-akad'))->assertOk();
-        $this->actingAs($user)->get(route('matrix.upload'))->assertForbidden();
+        $this->actingAs($user)->get(route('matrix.monitoring-akad'))->assertRedirect(route('matrix.sistem'));
+        $this->actingAs($user)->get(route('matrix.upload'))->assertRedirect(route('matrix.sistem'));
+        $this->actingAs($user)->get(route('matrix.sistem'))->assertOk()->assertDontSee(route('matrix.upload'));
     }
-});
-
-it('membolehkan direktur melihat tapi tidak mengunggah', function () {
-    $direktur = User::factory()->create();
-    $direktur->assignRole('direktur');
-
-    $this->actingAs($direktur)->get(route('matrix.monitoring-akad'))->assertOk();
-    $this->actingAs($direktur)->get(route('matrix.upload'))->assertForbidden();
 });
 
 // ─────────────── Minggu & periode dipilih pengunggah ───────────────

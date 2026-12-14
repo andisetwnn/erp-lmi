@@ -17,11 +17,11 @@ use Livewire\Component;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Matrix Sistem — laporan Monitoring Akad yang disusun dari data ERP, bukan
- * dari berkas Excel Admin KPR. Dibuat terpisah dulu (2 Des 2026) supaya bisa
- * dibandingkan dengan laporan Matrix unggahan sebelum menggantikannya.
+ * Laporan Matrix — laporan Monitoring Akad yang disusun dari data ERP, bukan
+ * dari berkas Excel Admin KPR. Dibuat terpisah dulu (2 Des 2026) untuk dibandingkan
+ * dengan laporan unggahan; sejak 14 Des 2026 menjadi satu-satunya laporan Matrix.
  */
-new #[Title('Matrix Sistem')] class extends Component
+new #[Title('Laporan Matrix')] class extends Component
 {
     use Sortable;
 
@@ -259,7 +259,7 @@ new #[Title('Matrix Sistem')] class extends Component
         {{-- ===== HEADER ===== --}}
         <div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
-                <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-zinc-500">{{ __('Matrix Sistem') }}</p>
+                <p class="text-[11px] font-bold uppercase tracking-[0.16em] text-zinc-500">{{ __('Laporan Matrix') }}</p>
                 <flux:heading size="xl" class="mt-1">{{ $this->judul() }}</flux:heading>
                 <flux:subheading>{{ $this->keterangan() }}</flux:subheading>
             </div>
