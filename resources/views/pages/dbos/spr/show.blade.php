@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Master\Perusahaan;
 use App\Models\Master\ProspectCustomerKontakDarurat;
 use App\Models\Master\Spr;
 use App\Support\FileOptimizer;
@@ -61,6 +62,29 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
         return response()->streamDownload(
             fn () => print ($pdf->output()),
             $filename,
+        );
+    }
+
+    /**
+     * Surat Pernyataan + SPR Lembar Kedua biaya tambahan unit sebagai satu PDF dua lembar
+     * (14 Des 2026) — sama dengan cetakan di detail SPR ERP, untuk ditandatangani konsumen.
+     */
+    public function unduhBiayaTambahan()
+    {
+        $spr = Spr::with(['prospectCustomer', 'rumah.proyek', 'rumah.tipeRumah', 'sales', 'terminPembayaran'])
+            ->where('sales_id', Auth::guard('sales')->id())
+            ->findOrFail($this->spr->id);
+        abort_unless((float) $spr->rumah?->biaya_tambahan > 0, 404);
+
+        $pdf = Pdf::loadView('exports.biaya-tambahan-cetak', [
+            'spr' => $spr,
+            'perusahaan' => Perusahaan::first(),
+            'untukPdf' => true,
+        ])->setPaper('a4', 'portrait');
+
+        return response()->streamDownload(
+            fn () => print ($pdf->output()),
+            'Biaya Tambahan '.$spr->rumah->kode_unit.'.pdf',
         );
     }
 
@@ -459,6 +483,49 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
                         @endforeach
                     </tbody>
                 </table>
+            </div>
+        @endif
+
+        {{-- Biaya tambahan unit: Surat Pernyataan + SPR Lembar Kedua dalam satu PDF (14 Des 2026) --}}
+        @if ((float) $spr->rumah?->biaya_tambahan > 0 && ! in_array($spr->status, ['cancelled', 'rejected'], true))
+            @php
+                $jadwalBt = $spr->jadwalBiayaTambahan();
+                $uraianBt = \App\Models\Master\Perusahaan::value('uraian_biaya_tambahan') ?: 'biaya tambahan';
+            @endphp
+            <div class="overflow-hidden rounded-2xl bg-white shadow-sm dark:bg-zinc-900">
+                <div class="border-b border-zinc-100 bg-amber-50/50 px-4 py-2.5 dark:border-zinc-800 dark:bg-amber-950/20">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">{{ __('Biaya Tambahan Unit') }}</span>
+                </div>
+                <div class="flex items-baseline justify-between gap-3 px-4 py-3">
+                    <span class="min-w-0 text-xs text-zinc-600 dark:text-zinc-400">{{ ucfirst($uraianBt) }} · {{ $spr->rumah->kode_unit }}</span>
+                    <span class="shrink-0 font-mono text-sm font-bold">Rp {{ number_format((float) $spr->rumah->biaya_tambahan, 0, ',', '.') }}</span>
+                </div>
+                <table class="w-full text-xs">
+                    <thead class="bg-zinc-50 text-zinc-600 dark:bg-zinc-800/50 dark:text-zinc-400">
+                        <tr>
+                            <th class="px-3 py-1.5 text-left">{{ __('Angsuran') }}</th>
+                            <th class="px-3 py-1.5 text-left">{{ __('Tanggal') }}</th>
+                            <th class="px-3 py-1.5 text-right">{{ __('Jumlah') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($jadwalBt as $a)
+                            <tr class="border-t border-zinc-100 dark:border-zinc-800">
+                                <td class="px-3 py-1.5 font-mono font-bold">{{ $a['urutan'] }}</td>
+                                <td class="px-3 py-1.5">{{ $a['tanggal']?->translatedFormat('d M Y') ?? '—' }}</td>
+                                <td class="px-3 py-1.5 text-right font-mono">Rp {{ number_format($a['jumlah'], 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <div class="border-t border-zinc-100 px-4 py-3 dark:border-zinc-800">
+                    <button type="button" wire:click="unduhBiayaTambahan" wire:loading.attr="disabled" wire:target="unduhBiayaTambahan"
+                            class="flex w-full items-center justify-center gap-2 rounded-lg border border-amber-300 bg-white py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50 active:scale-95 disabled:opacity-50 dark:border-amber-800 dark:bg-zinc-900 dark:text-amber-300">
+                        <flux:icon.arrow-down-tray class="size-3.5" />
+                        {{ __('Unduh PDF Surat Pernyataan & Lembar Kedua') }}
+                    </button>
+                    <p class="mt-1.5 text-center text-[10px] text-zinc-500">{{ __('Dua lembar untuk ditandatangani konsumen: surat pernyataan bermaterai dan jadwal termin.') }}</p>
+                </div>
             </div>
         @endif
 

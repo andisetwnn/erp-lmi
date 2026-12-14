@@ -27,7 +27,7 @@ beforeEach(function () {
     $proyek->update(['kota_kabupaten' => 'Bogor']);
     $tipe = TipeRumah::where('proyek_id', $proyek->id)->first();
     $tipe->update(['luas_bangunan' => 30, 'luas_tanah' => 60]);
-    $sales = Sales::create([
+    $this->sales = $sales = Sales::create([
         'kode' => 'SLS-BT', 'nama' => 'Sales Retaining', 'is_aktif' => true,
         'dbos_username' => 'sales-bt', 'dbos_password' => 'rahasia123',
     ]);
@@ -153,4 +153,26 @@ it('menyimpan Pihak Kedua biaya tambahan di Master Perusahaan', function () {
         ->pihak_kedua_bank->toBe('Bank BTN Cabang Cikokol')
         ->pihak_kedua_no_rekening->toBe('00044.01.88.000999.1')
         ->uraian_biaya_tambahan->toBe('pekerjaan retaining wall');
+});
+
+it('menyediakan unduhan PDF surat pernyataan dan lembar kedua di detail SPR DBOS', function () {
+    SprTerminPembayaran::create(['spr_id' => $this->spr->id, 'jenis' => 'um', 'urutan' => 1, 'tanggal_jadwal' => '2026-09-18', 'jumlah_jadwal' => 2_250_000]);
+
+    Livewire::actingAs($this->sales, 'sales')
+        ->test('pages::dbos.spr.show', ['id' => $this->spr->id])
+        ->assertSee('Biaya Tambahan Unit')
+        ->assertSee('Pekerjaan retaining wall · DB-11')
+        ->assertSee('18 Sep 2026')
+        ->assertSee('Unduh PDF Surat Pernyataan &amp; Lembar Kedua', false)
+        ->call('unduhBiayaTambahan')
+        ->assertFileDownloaded('Biaya Tambahan DB-11.pdf');
+});
+
+it('tidak menampilkan kartu biaya tambahan di DBOS bila unit tidak punya biaya tambahan', function () {
+    $this->rumah->update(['biaya_tambahan' => null]);
+
+    Livewire::actingAs($this->sales, 'sales')
+        ->test('pages::dbos.spr.show', ['id' => $this->spr->id])
+        ->assertDontSee('Biaya Tambahan Unit')
+        ->assertDontSee('Unduh PDF Surat Pernyataan', false);
 });
