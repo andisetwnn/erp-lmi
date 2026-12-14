@@ -2245,7 +2245,7 @@ new #[Title('Detail SPR')] class extends Component
             @endphp
 
                     <div class="grid min-w-0">
-                <div class="rounded-xl border border-amber-200 bg-white shadow-sm dark:border-amber-900/50 dark:bg-zinc-900">
+                <div class="min-w-0 rounded-xl border border-amber-200 bg-white shadow-sm dark:border-amber-900/50 dark:bg-zinc-900">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50/50 px-4 py-3 dark:border-amber-900/40 dark:bg-amber-950/20">
                         <div class="flex items-center gap-2">
                             <flux:icon.currency-dollar class="size-5 text-amber-700 dark:text-amber-400" />
@@ -2255,7 +2255,14 @@ new #[Title('Detail SPR')] class extends Component
                                 </div>
                             </div>
                         </div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if ($spr->status !== 'cancelled')
+                                {{-- Satu cetakan dua lembar: Surat Pernyataan + SPR Lembar Kedua (jadwal termin). --}}
+                                <flux:button size="xs" variant="outline" icon="printer" target="_blank"
+                                             :href="route('marketing.spr.biaya-tambahan.cetak', $spr->id)">
+                                    Cetak Surat Pernyataan &amp; Lembar Kedua
+                                </flux:button>
+                            @endif
                             @can('biayatambahan.kelola')
                                 @if ($btSisa > 0 && ! ($spr->status === 'cancelled'))
                                     <flux:button size="xs" variant="primary" icon="plus" wire:click="openInputBiayaTambahan">

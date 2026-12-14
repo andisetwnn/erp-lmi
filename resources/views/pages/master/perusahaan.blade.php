@@ -32,6 +32,19 @@ new #[Title('Master Perusahaan')] class extends Component {
 
     public ?string $no_telepon = null;
 
+    /** Biaya tambahan unit: pekerjaan & Pihak Kedua di Surat Pernyataan / SPR Lembar Kedua. */
+    public ?string $uraian_biaya_tambahan = null;
+
+    public ?string $pihak_kedua_nama = null;
+
+    public ?string $pihak_kedua_alamat = null;
+
+    public ?string $pihak_kedua_telepon = null;
+
+    public ?string $pihak_kedua_bank = null;
+
+    public ?string $pihak_kedua_no_rekening = null;
+
     public $logo = null;
 
     public ?string $logoPath = null;
@@ -91,6 +104,12 @@ new #[Title('Master Perusahaan')] class extends Component {
         $this->kode_surat = $p->kode_surat;
         $this->alamat = $p->alamat;
         $this->no_telepon = $p->no_telepon;
+        $this->uraian_biaya_tambahan = $p->uraian_biaya_tambahan;
+        $this->pihak_kedua_nama = $p->pihak_kedua_nama;
+        $this->pihak_kedua_alamat = $p->pihak_kedua_alamat;
+        $this->pihak_kedua_telepon = $p->pihak_kedua_telepon;
+        $this->pihak_kedua_bank = $p->pihak_kedua_bank;
+        $this->pihak_kedua_no_rekening = $p->pihak_kedua_no_rekening;
         $this->logoPath = $p->logo;
         $this->logo = null;
         $this->resetErrorBag();
@@ -109,6 +128,12 @@ new #[Title('Master Perusahaan')] class extends Component {
             'alamat' => ['required', 'string', 'max:500'],
             'no_telepon' => ['required', 'string', 'max:30'],
             'logo' => ['nullable', 'image', 'max:2048'],
+            'uraian_biaya_tambahan' => ['nullable', 'string', 'max:150'],
+            'pihak_kedua_nama' => ['nullable', 'string', 'max:255'],
+            'pihak_kedua_alamat' => ['nullable', 'string', 'max:500'],
+            'pihak_kedua_telepon' => ['nullable', 'string', 'max:30'],
+            'pihak_kedua_bank' => ['nullable', 'string', 'max:100'],
+            'pihak_kedua_no_rekening' => ['nullable', 'string', 'max:50'],
         ]);
 
         $perusahaan = $this->editId
@@ -127,6 +152,12 @@ new #[Title('Master Perusahaan')] class extends Component {
             'kode_surat' => $validated['kode_surat'],
             'alamat' => $validated['alamat'],
             'no_telepon' => $validated['no_telepon'],
+            'uraian_biaya_tambahan' => $validated['uraian_biaya_tambahan'] ?: null,
+            'pihak_kedua_nama' => $validated['pihak_kedua_nama'] ?: null,
+            'pihak_kedua_alamat' => $validated['pihak_kedua_alamat'] ?: null,
+            'pihak_kedua_telepon' => $validated['pihak_kedua_telepon'] ?: null,
+            'pihak_kedua_bank' => $validated['pihak_kedua_bank'] ?: null,
+            'pihak_kedua_no_rekening' => $validated['pihak_kedua_no_rekening'] ?: null,
             'updated_by_user_id' => Auth::id(),
         ])->save();
 
@@ -207,6 +238,12 @@ new #[Title('Master Perusahaan')] class extends Component {
             'kode_surat',
             'alamat',
             'no_telepon',
+            'uraian_biaya_tambahan',
+            'pihak_kedua_nama',
+            'pihak_kedua_alamat',
+            'pihak_kedua_telepon',
+            'pihak_kedua_bank',
+            'pihak_kedua_no_rekening',
             'logo',
             'logoPath',
         ]);
@@ -381,6 +418,52 @@ new #[Title('Master Perusahaan')] class extends Component {
                         {{ __('Mengunggah...') }}
                     </div>
                 </flux:field>
+
+                <div class="space-y-4 border-t border-zinc-200 pt-5 dark:border-zinc-700">
+                    <div>
+                        <flux:heading>{{ __('Biaya Tambahan Unit — Pihak Kedua') }}</flux:heading>
+                        <flux:subheading>{{ __('Dicetak di Surat Pernyataan dan SPR Lembar Kedua pada bagian Biaya Tambahan di detail SPR.') }}</flux:subheading>
+                    </div>
+
+                    <flux:field>
+                        <flux:label>{{ __('Uraian Pekerjaan') }}</flux:label>
+                        <flux:input wire:model="uraian_biaya_tambahan" placeholder="pekerjaan retaining wall" />
+                        <flux:description>{{ __('Ditulis setelah kata "Biaya", mis. "Biaya pekerjaan retaining wall".') }}</flux:description>
+                        <flux:error name="uraian_biaya_tambahan" />
+                    </flux:field>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <flux:field>
+                            <flux:label>{{ __('Nama Badan') }}</flux:label>
+                            <flux:input wire:model="pihak_kedua_nama" />
+                            <flux:error name="pihak_kedua_nama" />
+                        </flux:field>
+                        <flux:field>
+                            <flux:label>{{ __('No Telepon') }}</flux:label>
+                            <flux:input wire:model="pihak_kedua_telepon" />
+                            <flux:error name="pihak_kedua_telepon" />
+                        </flux:field>
+                    </div>
+
+                    <flux:field>
+                        <flux:label>{{ __('Alamat') }}</flux:label>
+                        <flux:textarea wire:model="pihak_kedua_alamat" rows="2" />
+                        <flux:error name="pihak_kedua_alamat" />
+                    </flux:field>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <flux:field>
+                            <flux:label>{{ __('Bank') }}</flux:label>
+                            <flux:input wire:model="pihak_kedua_bank" placeholder="Bank BTN Cabang Ciputat" />
+                            <flux:error name="pihak_kedua_bank" />
+                        </flux:field>
+                        <flux:field>
+                            <flux:label>{{ __('No Rekening') }}</flux:label>
+                            <flux:input wire:model="pihak_kedua_no_rekening" />
+                            <flux:error name="pihak_kedua_no_rekening" />
+                        </flux:field>
+                    </div>
+                </div>
 
                 <div class="flex justify-end gap-2">
                     <flux:modal.close>

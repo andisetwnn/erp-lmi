@@ -14,6 +14,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 // Observer registered di AppServiceProvider::boot() (pattern existing project)
 class Rumah extends Model
 {
+    /** Biaya tambahan dicicil 4 kali di SPR Lembar Kedua (keputusan Admin Sales, 14 Des 2026). */
+    public const ANGSURAN_BIAYA_TAMBAHAN = 4;
+
     protected $table = 'rumah';
 
     protected $fillable = [
@@ -343,5 +346,25 @@ class Rumah extends Model
         return Attribute::make(
             get: fn () => max(0, (float) $this->biaya_tambahan - $this->total_realisasi_biaya_tambahan),
         );
+    }
+
+    /**
+     * Nominal tiap angsuran biaya tambahan: dibagi rata dalam rupiah bulat,
+     * sisa pembagian ditaruh di angsuran terakhir supaya jumlahnya tepat.
+     *
+     * @return list<float>
+     */
+    public function angsuranBiayaTambahan(int $kali = self::ANGSURAN_BIAYA_TAMBAHAN): array
+    {
+        $total = (int) round((float) $this->biaya_tambahan);
+        if ($total <= 0 || $kali < 1) {
+            return [];
+        }
+
+        $rata = intdiv($total, $kali);
+        $angsuran = array_fill(0, $kali, (float) $rata);
+        $angsuran[$kali - 1] += $total - $rata * $kali;
+
+        return $angsuran;
     }
 }
