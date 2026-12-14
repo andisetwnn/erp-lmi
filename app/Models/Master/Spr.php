@@ -5,6 +5,8 @@ namespace App\Models\Master;
 use App\Models\User;
 use App\Observers\SprObserver;
 use App\Support\BusinessActivityLogger;
+use App\Support\SprJadwalTermin;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -302,6 +304,29 @@ class Spr extends Model
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by_user_id');
+    }
+
+    /**
+     * Jadwal angsuran biaya tambahan unit di SPR Lembar Kedua (14 Des 2026): nominal dibagi
+     * rata (Rumah::angsuranBiayaTambahan) dan tanggalnya sama dengan angsuran UM ke-n.
+     * Bila SPR tidak punya angsuran UM ke-n (UM sekali bayar, komersial), tanggalnya
+     * dihitung dengan aturan jadwal UM yang sama dari tanggal UTJ, atau tanggal SPR.
+     *
+     * @return list<array{urutan: int, tanggal: ?CarbonInterface, jumlah: float}>
+     */
+    public function jadwalBiayaTambahan(): array
+    {
+        $jadwalUm = $this->terminPembayaran->where('jenis', 'um')->pluck('tanggal_jadwal', 'urutan');
+        $anchor = SprJadwalTermin::toAnchor($this->utj_tanggal_transaksi) ?? SprJadwalTermin::toAnchor($this->tanggal_spr);
+
+        return collect($this->rumah?->angsuranBiayaTambahan() ?? [])
+            ->values()
+            ->map(fn (float $jumlah, int $i) => [
+                'urutan' => $i + 1,
+                'tanggal' => $jadwalUm->get($i + 1) ?? ($anchor ? SprJadwalTermin::tanggalTermin($anchor, $i + 1) : null),
+                'jumlah' => $jumlah,
+            ])
+            ->all();
     }
 
     public function terminPembayaran(): HasMany

@@ -7,6 +7,7 @@ use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
 use App\Models\Master\Sales;
 use App\Models\Master\Spr;
+use App\Models\Master\SprTerminPembayaran;
 use App\Models\Master\TipeRumah;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -84,14 +85,32 @@ it('menulis konsumen sebagai Pihak Pertama dan Pihak Kedua dari master perusahaa
         ->assertSeeInOrder(['Bank BTN Cabang Ciputat', '00044.01.88.000694.5']);
 });
 
-it('menulis SPR Lembar Kedua dengan biaya tambahan dibagi empat angsuran', function () {
+it('menulis SPR Lembar Kedua dengan biaya tambahan dibagi empat angsuran bertanggal sama dengan angsuran UM', function () {
+    foreach ([1 => '2026-09-18', 2 => '2026-10-18', 3 => '2026-11-18', 4 => '2026-12-18'] as $urutan => $tanggal) {
+        SprTerminPembayaran::create(['spr_id' => $this->spr->id, 'jenis' => 'um', 'urutan' => $urutan, 'tanggal_jadwal' => $tanggal, 'jumlah_jadwal' => 2_250_000]);
+    }
+
     cetakBt()
         ->assertOk()
         ->assertSeeInOrder(['SPR LEMBAR KEDUA', 'JADWAL (TERMIN) PEMBAYARAN', 'DB-11', 'Konsumen Retaining'])
         ->assertSeeInOrder(['Biaya pekerjaan retaining wall', 'Rp 17.000.000,-'])
-        ->assertSeeInOrder(['ANGSURAN 1', '4.250.000', 'ANGSURAN 2', '4.250.000', 'ANGSURAN 3', '4.250.000', 'ANGSURAN 4', '4.250.000', 'TOTAL', '17.000.000'])
+        ->assertSeeInOrder([
+            '18/09/2026', 'ANGSURAN 1', '4.250.000', '18/10/2026', 'ANGSURAN 2', '4.250.000',
+            '18/11/2026', 'ANGSURAN 3', '4.250.000', '18/12/2026', 'ANGSURAN 4', '4.250.000', 'TOTAL', '17.000.000',
+        ])
         ->assertSeeInOrder(['KONSUMEN', 'MARKETING', 'Sales Retaining'])
         ->assertSee('00044.01.88.000694.5');
+});
+
+it('memakai aturan jadwal UM untuk angsuran yang tidak punya pasangan angsuran UM', function () {
+    // UM sekali bayar: hanya angsuran UM ke-1. Sisanya mengikuti aturan jadwal UM dari tanggal UTJ.
+    $this->spr->update(['utj_tanggal_transaksi' => '2026-09-03']);
+    SprTerminPembayaran::create(['spr_id' => $this->spr->id, 'jenis' => 'um', 'urutan' => 1, 'tanggal_jadwal' => '2026-09-20', 'jumlah_jadwal' => 9_000_000]);
+
+    $jadwal = $this->spr->fresh()->jadwalBiayaTambahan();
+
+    expect(array_map(fn ($a) => $a['tanggal']->toDateString(), $jadwal))->toBe(['2026-09-20', '2026-10-18', '2026-11-18', '2026-12-18'])
+        ->and(array_column($jadwal, 'jumlah'))->toBe([4_250_000.0, 4_250_000.0, 4_250_000.0, 4_250_000.0]);
 });
 
 it('menaruh sisa pembagian di angsuran terakhir supaya totalnya tepat', function () {

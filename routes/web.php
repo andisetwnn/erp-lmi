@@ -483,7 +483,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         })->where(['id' => '[0-9]+', 'realisasiId' => '[0-9]+'])->name('spr.kuitansi');
         // Biaya tambahan unit: satu cetakan dua lembar — Surat Pernyataan konsumen & SPR Lembar Kedua (jadwal termin), 14 Des 2026.
         Route::get('spr/{id}/biaya-tambahan', function (int $id) {
-            $spr = Spr::with(['prospectCustomer', 'rumah.proyek', 'rumah.tipeRumah', 'sales'])->findOrFail($id);
+            $spr = Spr::with(['prospectCustomer', 'rumah.proyek', 'rumah.tipeRumah', 'sales', 'terminPembayaran'])->findOrFail($id);
             abort_unless((float) $spr->rumah?->biaya_tambahan > 0, 404, 'Unit ini tidak punya biaya tambahan.');
 
             return view('exports.biaya-tambahan-cetak', [

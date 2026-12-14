@@ -5,7 +5,7 @@
      *  1. Surat Pernyataan (sheet "srt pernyataan kons"): konsumen (Pihak Pertama)
      *     menyerahkan pekerjaan kepada Pihak Kedua dan mentransfer biayanya ke sana.
      *  2. SPR Lembar Kedua (sheet "lb ke 2"): jadwal (termin) pembayaran, nominal dibagi
-     *     rata 4 angsuran; tanggal tiap angsuran diisi saat penandatanganan.
+     *     rata 4 angsuran dengan tanggal yang sama dengan angsuran UM.
      */
     $prospect = $spr->prospectCustomer;
     $rumah = $spr->rumah;
@@ -33,7 +33,7 @@
 
     $uraian = $perusahaan?->uraian_biaya_tambahan ?: 'pekerjaan biaya tambahan';
     $pihakKedua = $perusahaan?->pihak_kedua_nama;
-    $angsuran = $rumah->angsuranBiayaTambahan();
+    $angsuran = $spr->jadwalBiayaTambahan();
     $kota = $proyek?->kota_kabupaten ?: 'Bogor';
 @endphp
 <!DOCTYPE html>
@@ -192,17 +192,17 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach ($angsuran as $i => $jumlah)
+                @foreach ($angsuran as $a)
                     <tr>
-                        <td></td>
-                        <td class="tengah">ANGSURAN {{ $i + 1 }}</td>
-                        <td class="angka">{{ $rp($jumlah) }}</td>
+                        <td class="tengah">{{ $a['tanggal']?->format('d/m/Y') }}</td>
+                        <td class="tengah">ANGSURAN {{ $a['urutan'] }}</td>
+                        <td class="angka">{{ $rp($a['jumlah']) }}</td>
                     </tr>
                 @endforeach
                 <tr class="total">
                     <td class="tengah">TOTAL</td>
                     <td></td>
-                    <td class="angka">{{ $rp(array_sum($angsuran)) }}</td>
+                    <td class="angka">{{ $rp(array_sum(array_column($angsuran, 'jumlah'))) }}</td>
                 </tr>
             </tbody>
         </table>
