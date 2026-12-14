@@ -49,10 +49,17 @@ class ProgresTeknikUnggahan extends Model
         return $this->belongsTo(User::class, 'uploaded_by_user_id');
     }
 
-    /** Unggahan tepat sebelum ini di proyek yang sama — sumber angka "minggu lalu". */
+    /**
+     * Unggahan minggu sebelumnya di proyek yang sama — sumber angka "minggu lalu".
+     * Dibandingkan menurut tanggal progres, bukan urutan unggah, supaya unggahan ulang
+     * untuk minggu yang sama (berkas yang dibetulkan) tetap dibandingkan dengan minggu lalu.
+     */
     public function sebelumnya(): ?self
     {
-        return static::where('proyek_id', $this->proyek_id)->where('id', '<', $this->id)->latest('id')->first();
+        return static::where('proyek_id', $this->proyek_id)
+            ->whereDate('tanggal_progres', '<', $this->tanggal_progres)
+            ->latest('tanggal_progres')->latest('id')
+            ->first();
     }
 
     /** Unggahan paling akhir untuk satu proyek — itu keadaan progres yang sedang berlaku. */

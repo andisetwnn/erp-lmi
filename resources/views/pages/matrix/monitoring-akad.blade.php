@@ -300,7 +300,6 @@ new #[Title('Laporan Monitoring Akad')] class extends Component
                         </div>
                     </div>
                 @endif
-                <x-tombol-panduan modul="teknik" />
             </div>
         </div>
 

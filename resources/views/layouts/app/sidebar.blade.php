@@ -305,6 +305,10 @@
                                                :current="request()->routeIs('teknik.rumah.*')" wire:navigate>
                                 {{ __('Data Rumah') }}
                             </flux:sidebar.item>
+                            <flux:sidebar.item icon="squares-2x2" :href="route('teknik.progres-unit')"
+                                               :current="request()->routeIs('teknik.progres-unit')" wire:navigate>
+                                {{ __('Progres Semua Unit') }}
+                            </flux:sidebar.item>
                         @endcan
                         @can('teknik.rumah.update')
                             <flux:sidebar.item icon="arrow-up-tray" :href="route('teknik.unggah-progres')"

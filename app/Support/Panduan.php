@@ -77,11 +77,11 @@ final class Panduan
         // sedangkan resources/panduan/perizinan.pdf masih menjelaskan alur lama. Pasang lagi
         // setelah PDF-nya dicetak ulang.
         'teknik' => [
-            'judul' => 'Teknik & Matrix',
-            'ringkasan' => 'Mencatat progres pembangunan, LOT, dan subcon setiap unit, lalu membaca laporan Matrix mingguan: Mikro, Makro, Non Lot, dan Akad.',
-            'izin' => ['teknik.rumah.lihat', 'teknik.rumah.update', 'matrix.lihat', 'matrix.kelola'],
+            'judul' => 'Teknik',
+            'ringkasan' => 'Mengunggah Excel progres mingguan, membaca Rekap Progress Mingguan per SPK, dan melihat progres setiap unit.',
+            'izin' => ['teknik.rumah.lihat', 'teknik.rumah.update', 'teknik.spk.lihat'],
             'wajib' => ['admin-teknik'],
-            'versi' => '2026-11-12',
+            'versi' => '2026-12-14',
         ],
         'dashboard' => [
             'judul' => 'Dashboard & Laporan',

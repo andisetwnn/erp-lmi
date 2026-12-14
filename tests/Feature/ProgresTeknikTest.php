@@ -1,5 +1,6 @@
 <?php
 
+use App\Exports\ProgresSemuaUnitExport;
 use App\Models\Master\ProgresTeknikUnggahan;
 use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
@@ -452,4 +453,71 @@ it('menampilkan SPK berjalan di dashboard teknik dan mengingatkan bila lama tida
 
     Livewire::actingAs($teknik)->test('pages::dashboard.teknik')
         ->assertSee('Saatnya unggah progres minggu ini');
+});
+
+it('menyusun progres semua unit per LOT dari SPK di REKAP dan mengunduhnya dalam format Excel Teknik', function () {
+    foreach ([['AA', '1'], ['AA', '2'], ['AC', '15'], ['AC', '16'], ['CB', '9'], ['CB', '10'], ['BB', '1'], ['AD', '17']] as [$blok, $nomor]) {
+        rumahProgres($blok, $nomor);
+    }
+    $svc = app(ProgresTeknikService::class);
+    $unggahan = $svc->simpan($this->proyekId, $svc->baca($this->berkas), '2026-12-09', 'a.xlsx', null, null);
+
+    $lot = collect(ProgresTeknikService::progresSemuaUnit($unggahan));
+
+    // Lot 1 hanya ada di ARSIP REKAP; SPK 5D tidak punya unit karena AD-17 tertahan sebagai unit ganda.
+    expect($lot->pluck('lot')->all())->toBe(['4E', '5A', '5B'])
+        ->and($lot->firstWhere('lot', '5A'))->toMatchArray(['nomor' => '039/LMI-GA/SPK/IX/2026', 'subcon' => 'Denny C H', 'rata' => 87.27])
+        ->and(collect($lot->firstWhere('lot', '5B')['unit'])->pluck('progres', 'kode')->all())->toEqual(['CB-09' => 79.98, 'CB-10' => 79.77]);
+
+    $sheet = (new ProgresSemuaUnitExport(Proyek::find($this->proyekId), $unggahan))->spreadsheet()->getActiveSheet();
+
+    expect($sheet->rangeToArray('A3:D3')[0])->toBe(['NO', 'UNIT', 'PROGRES', 'LOT'])
+        ->and($sheet->rangeToArray('A5:D5', null, false, false)[0])->toEqual([2, 'AC 15', 0.8727, '5A']);
+});
+
+it('menampilkan progres semua unit dengan pencarian kode unit bagi yang boleh melihat Data Rumah', function () {
+    foreach ([['AC', '15'], ['AC', '16'], ['CB', '9'], ['CB', '10'], ['BB', '1']] as [$blok, $nomor]) {
+        rumahProgres($blok, $nomor);
+    }
+    $svc = app(ProgresTeknikService::class);
+    $svc->simpan($this->proyekId, $svc->baca($this->berkas), '2026-12-09', 'a.xlsx', null, null);
+
+    Livewire::actingAs(adminTeknik())->test('pages::teknik.progres-unit')
+        ->assertSee('LOT 5A · Denny C H')
+        ->assertSee('AC-15')
+        ->assertSee('87,27%')
+        ->set('cari', 'cb 9')
+        ->assertSee('CB-09')
+        ->assertDontSee('AC-15')
+        ->set('cari', '')
+        ->set('belumSelesai', true)
+        ->assertSee('AC-16')
+        ->call('unduhExcel')
+        ->assertFileDownloaded('PROGRES SEMUA UNIT 2026-12-09.xlsx');
+
+    $adminKpr = User::factory()->create();
+    $adminKpr->assignRole('admin-kpr');
+    $this->actingAs($adminKpr)->get(route('teknik.progres-unit'))->assertForbidden();
+});
+
+it('membandingkan unggahan ulang di minggu yang sama dengan minggu sebelumnya', function () {
+    rumahProgres('AC', '15', 80, 6);
+    rumahProgres('AC', '16', 80, 6);
+    $svc = app(ProgresTeknikService::class);
+    $svc->simpan($this->proyekId, $svc->baca($this->berkas), '2026-12-09', 'a.xlsx', null, null);
+
+    // Berkas minggu berikutnya sempat salah diunggah, lalu diunggah ulang yang benar.
+    $salah = berkasProgresTiruan(95);
+    $svc->simpan($this->proyekId, $svc->baca($salah), '2026-12-16', 'salah.xlsx', null, null);
+    @unlink($salah);
+    $benar = berkasProgresTiruan(90);
+    $ulang = $svc->simpan($this->proyekId, $svc->baca($benar), '2026-12-16', 'benar.xlsx', null, null);
+    @unlink($benar);
+
+    $lot5a = collect(ProgresTeknikService::rekapMingguan($ulang)['baris'])->firstWhere('lot', '5A');
+
+    expect($lot5a)->toMatchArray(['progres' => 90.0, 'progres_lalu' => 87.27, 'kenaikan' => 2.73]);
+
+    Livewire::actingAs(adminTeknik())->test('pages::teknik.rekap-mingguan')
+        ->assertViewHas('pilihan', fn ($p) => $p->count() === 2 && $p->first()->id === $ulang->id);
 });

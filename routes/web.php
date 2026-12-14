@@ -271,6 +271,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware('permission:teknik.rumah.lihat')->prefix('teknik')->name('teknik.')->group(function () {
         Route::livewire('rumah', 'pages::teknik.rumah')->name('rumah.index');
+        Route::livewire('progres-unit', 'pages::teknik.progres-unit')->name('progres-unit');
         // Excel progres mingguan Admin Teknik — sumber progres & LOT sejak 10 Des 2026.
         Route::livewire('unggah-progres', 'pages::teknik.unggah-progres')
             ->middleware('permission:teknik.rumah.update')->name('unggah-progres');

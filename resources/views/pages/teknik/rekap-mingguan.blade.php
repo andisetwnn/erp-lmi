@@ -75,7 +75,9 @@ new #[Title('Rekap Progress Mingguan')] class extends Component
         return [
             'proyek' => $this->proyekId ? Proyek::find($this->proyekId) : null,
             'pilihan' => $this->proyekId
+                // Unggahan ulang di minggu yang sama: yang terakhir saja yang dipilih.
                 ? ProgresTeknikUnggahan::where('proyek_id', $this->proyekId)->latest('id')->get(['id', 'tanggal_progres', 'created_at'])
+                    ->unique(fn ($p) => $p->tanggal_progres->toDateString())->sortByDesc('tanggal_progres')->values()
                 : collect(),
             'rekap' => $unggahan ? ProgresTeknikService::rekapMingguan($unggahan) : null,
         ];

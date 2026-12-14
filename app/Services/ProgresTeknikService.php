@@ -548,6 +548,46 @@ class ProgresTeknikService
     }
 
     /**
+     * Progres tiap unit dalam SPK yang tercantum di REKAP unggahan ini, dikelompokkan
+     * per LOT — pengganti berkas "PROGRES SEMUA UNIT" Admin Teknik. Angka per unit =
+     * progres terkini di Data Rumah (total unit itu sendiri), bukan rata-rata LOT
+     * seperti di berkas aslinya; rata-rata LOT disertakan di tiap kelompok.
+     *
+     * @return list<array{lot: string, spk_id: int, nomor: string, subcon: ?string, rata: ?float, unit: list<array{rumah_id: int, kode: string, tipe: ?string, progres: float}>}>
+     */
+    public static function progresSemuaUnit(ProgresTeknikUnggahan $unggahan): array
+    {
+        $spk = collect($unggahan->rekap_spk ?? [])->reject(fn ($r) => $r['arsip'])->keyBy('spk_id');
+
+        return SpkUnit::with('rumah:id,blok,nomor_unit,progres_fisik', 'lot:id,nama')
+            ->whereIn('spk_id', $spk->keys())
+            ->get()
+            ->filter(fn (SpkUnit $u) => $u->rumah !== null)
+            ->groupBy(fn (SpkUnit $u) => $u->spk_id.'|'.$u->spk_lot_id)
+            ->map(function (Collection $isi) use ($spk) {
+                $r = $spk[$isi->first()->spk_id];
+                $unit = $isi->map(fn (SpkUnit $u) => [
+                    'rumah_id' => $u->rumah_id,
+                    'kode' => $u->rumah->kode_unit,
+                    'tipe' => $u->tipe_nama,
+                    'progres' => (float) $u->rumah->progres_fisik,
+                ])->sortBy('kode', SORT_NATURAL)->values();
+
+                return [
+                    'lot' => trim((string) preg_replace('/^\s*Lot\s*/i', '', (string) $isi->first()->lot?->nama)) ?: (string) $r['lot'],
+                    'spk_id' => $r['spk_id'],
+                    'nomor' => $r['nomor'],
+                    'subcon' => $r['subcon'],
+                    'rata' => round((float) $unit->avg('progres'), 2),
+                    'unit' => $unit->all(),
+                ];
+            })
+            ->sort(fn ($a, $b) => strnatcasecmp($a['lot'], $b['lot']) ?: strnatcasecmp($a['nomor'], $b['nomor']))
+            ->values()
+            ->all();
+    }
+
+    /**
      * Cocokkan nama subkon REKAP ke master. Yang sudah ada tidak dibuat kembar:
      * singkatan lama ("FA", "WIN") dan salah ketik ringan ("MUATIARA S MIZAN")
      * dianggap orang yang sama, lalu namanya dirapikan mengikuti REKAP.
