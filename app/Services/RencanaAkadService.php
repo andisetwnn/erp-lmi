@@ -232,7 +232,7 @@ class RencanaAkadService
             'um' => $k['um']['seharusnya'] > 0
                 ? $k['um']['terkumpul'] / $k['um']['seharusnya']
                 : 0.0,
-            'bangunan' => (int) ($k['spr']->rumah?->progres_fisik ?? 0),
+            'bangunan' => (float) ($k['spr']->rumah?->progres_fisik ?? 0),
             'berkas' => $k['spr']->pemberkasan?->progressCount() ?? 0,
             // Nomor unit dijadikan angka supaya "AB-9" tidak jatuh sesudah "AB-10".
             default => sprintf('%s-%04d',

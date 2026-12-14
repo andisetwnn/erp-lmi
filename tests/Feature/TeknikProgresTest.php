@@ -43,15 +43,15 @@ it('menyimpan progres fisik beserta LOT dan mencatat jejak auditnya', function (
 
     $r = $this->rumah->fresh();
 
-    expect($r->progres_fisik)->toBe(75)
+    expect($r->progres_fisik)->toBe(75.0)
         ->and($r->lot)->toBe(9)
         ->and($r->progres_updated_by_user_id)->toBe($this->admin->id)
         ->and($r->progres_updated_at)->not->toBeNull();
 
     $log = RumahProgresLog::where('rumah_id', $r->id)->latest('id')->first();
 
-    expect($log->progres_dari)->toBe(20)
-        ->and($log->progres_ke)->toBe(75)
+    expect($log->progres_dari)->toBe(20.0)
+        ->and($log->progres_ke)->toBe(75.0)
         ->and($log->catatan)->toBe('pengecoran lantai 2');
 });
 
@@ -78,7 +78,20 @@ it('menolak progres di luar rentang 0 sampai 100', function () {
         ->call('simpanProgres')
         ->assertHasErrors('val_progres');
 
-    expect($this->rumah->fresh()->progres_fisik)->toBe(20);
+    expect($this->rumah->fresh()->progres_fisik)->toBe(20.0);
+});
+
+it('menerima progres berkoma seperti di Excel Teknik', function () {
+    $this->actingAs($this->admin);
+
+    Livewire::test('pages::teknik.rumah')
+        ->call('openUpdate', $this->rumah->id)
+        ->set('val_progres', '87.5')
+        ->call('simpanProgres')
+        ->assertHasNoErrors();
+
+    expect($this->rumah->fresh()->progres_fisik)->toBe(87.5)
+        ->and(RumahProgresLog::where('rumah_id', $this->rumah->id)->sole()->progres_ke)->toBe(87.5);
 });
 
 it('menutup akses update untuk user tanpa izin teknik', function () {
@@ -197,7 +210,7 @@ it('tidak menimpa isian yang dikosongkan', function () {
 
     $segar = $this->rumah->fresh();
 
-    expect($segar->progres_fisik)->toBe(90)
+    expect($segar->progres_fisik)->toBe(90.0)
         ->and($segar->subcon_id)->toBe($this->subcon->id)
         ->and($segar->lot)->toBe(7);
 });

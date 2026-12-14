@@ -23,8 +23,8 @@ class RumahProgresLog extends Model
     ];
 
     protected $casts = [
-        'progres_dari' => 'integer',
-        'progres_ke' => 'integer',
+        'progres_dari' => 'float',
+        'progres_ke' => 'float',
         'created_at' => 'datetime',
     ];
 

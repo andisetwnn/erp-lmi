@@ -127,7 +127,7 @@ new #[Title('Dashboard')] class extends Component
     /**
      * Unit di balik kartu yang dibuka, beserta pembelinya bila ada.
      *
-     * @return Collection<int, array{unit: string, blok: string, nomor: int, tipe: ?string, lot: ?int, progres: int, konsumen: ?string, sales: ?string, tahap: ?string, tanggal: mixed}>
+     * @return Collection<int, array{unit: string, blok: string, nomor: int, tipe: ?string, lot: ?int, progres: float, konsumen: ?string, sales: ?string, tahap: ?string, tanggal: mixed}>
      */
     protected function daftarRincianPersediaan(): Collection
     {
@@ -151,7 +151,7 @@ new #[Title('Dashboard')] class extends Component
 
                 return [
                     'unit' => $r->kode_unit, 'blok' => $r->blok, 'nomor' => (int) $r->nomor_unit,
-                    'tipe' => $r->tipeRumah?->tipe, 'lot' => $r->lot, 'progres' => (int) $r->progres_fisik,
+                    'tipe' => $r->tipeRumah?->tipe, 'lot' => $r->lot, 'progres' => (float) $r->progres_fisik,
                     'konsumen' => $s?->prospectCustomer?->nama_lengkap, 'sales' => $s?->sales?->nama,
                     'tahap' => match ($s?->status) {
                         'akad' => 'Akad', 'approved' => 'Disetujui', 'submitted' => 'Diajukan', default => null
@@ -360,7 +360,7 @@ new #[Title('Dashboard')] class extends Component
                                         <td class="whitespace-nowrap px-3 py-2 font-mono font-semibold">{{ $b['unit'] }}</td>
                                         <td class="whitespace-nowrap px-3 py-2">{{ $b['tipe'] ?? '—' }}</td>
                                         <td class="px-3 py-2 text-center font-mono">{{ $b['lot'] ?? '—' }}</td>
-                                        <td class="px-3 py-2 text-right font-mono tabular-nums">{{ $b['progres'] }}%</td>
+                                        <td class="px-3 py-2 text-right font-mono tabular-nums">{{ Rumah::teksPersen($b['progres']) }}%</td>
                                         <td @class(['px-3 py-2', 'text-zinc-400' => ! $b['konsumen']])>{{ $b['konsumen'] ?? __('Belum terjual') }}</td>
                                         <td class="whitespace-nowrap px-3 py-2">{{ $b['tahap'] ?? '—' }}</td>
                                         <td class="whitespace-nowrap px-3 py-2 font-mono">{{ $b['tanggal'] ? \Illuminate\Support\Carbon::parse($b['tanggal'])->format('d/m/Y') : '—' }}</td>

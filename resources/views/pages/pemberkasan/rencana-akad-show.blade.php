@@ -5,7 +5,9 @@ use App\Models\Master\RencanaAkadUnit;
 use App\Models\Master\Spr;
 use App\Services\RencanaAkadService;
 use Flux\Flux;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -66,7 +68,7 @@ new #[Title('Detail Rencana Akad')] class extends Component
      * sempat dicatat, dan mengunci jadwal akad atas dasar data yang telat masuk
      * cuma membuat orang mencari jalan memutar.
      *
-     * @return \Illuminate\Support\Collection<int, RencanaAkadUnit>
+     * @return Collection<int, RencanaAkadUnit>
      */
     public function getAjbTanpaSertifikatProperty()
     {
@@ -299,14 +301,14 @@ new #[Title('Detail Rencana Akad')] class extends Component
             'direksi_link_generated_at' => now(),
         ]);
 
-        $this->urlDireksi = \Illuminate\Support\Facades\URL::signedRoute(
+        $this->urlDireksi = URL::signedRoute(
             'public.persetujuan-direksi.show',
             ['rencanaId' => $this->rencana->id],
             now()->addDays(7)
         );
 
         $this->resetErrorBag();
-        \Flux\Flux::modal('kirim-direksi')->show();
+        Flux::modal('kirim-direksi')->show();
     }
 
     /**
@@ -321,7 +323,7 @@ new #[Title('Detail Rencana Akad')] class extends Component
             'direksi_link_generated_at' => now(),
         ]);
 
-        $this->urlDireksi = \Illuminate\Support\Facades\URL::signedRoute(
+        $this->urlDireksi = URL::signedRoute(
             'public.persetujuan-direksi.show',
             ['rencanaId' => $this->rencana->id],
             now()->addDays(7)
@@ -410,7 +412,7 @@ new #[Title('Detail Rencana Akad')] class extends Component
             'formBiayaSesi.*.nominal.min' => 'Nominal tidak boleh negatif.',
         ]);
 
-        \DB::transaction(function () use ($data) {
+        DB::transaction(function () use ($data) {
             // Ganti semua baris dengan yang baru — bukan merge, supaya user
             // yang menghapus baris di form benar-benar terhapus di DB.
             $this->rencana->biayaSesi()->delete();
@@ -575,7 +577,7 @@ new #[Title('Detail Rencana Akad')] class extends Component
                                 <td class="px-3 py-2 text-xs">{{ $spr->rumah?->subcon?->nama ?? '—' }}</td>
                                 <td class="px-3 py-2 text-right font-mono tabular-nums text-xs">
                                     {{ $spr->rumah?->progres_fisik !== null
-                                        ? $spr->rumah->progres_fisik.'%'
+                                        ? $spr->rumah->progres_teks.'%'
                                         : '—' }}
                                 </td>
                                 <td class="px-3 py-2 text-right font-mono tabular-nums text-xs">
@@ -840,7 +842,7 @@ new #[Title('Detail Rencana Akad')] class extends Component
                                 // kolomnya berdefault nol dan sebagian besar unit
                                 // bernilai nol karena datanya memang belum diisi.
                                 // Istilah yang sama dipakai dashboard teknik.
-                                $progres = (int) ($spr->rumah?->progres_fisik ?? 0);
+                                $progres = (float) ($spr->rumah?->progres_fisik ?? 0);
                             @endphp
                             <tr wire:key="kandidat-{{ $spr->id }}" @class(['opacity-60' => $k['alasan']])>
                                 <td class="px-3 py-2 font-medium">
@@ -854,7 +856,7 @@ new #[Title('Detail Rencana Akad')] class extends Component
                                     </div>
                                 </td>
                                 <td class="whitespace-nowrap px-3 py-2">
-                                    @if ($progres === 0)
+                                    @if ($progres <= 0)
                                         <span class="text-xs text-zinc-400">belum dicatat</span>
                                     @else
                                         <div class="flex items-center gap-2">
@@ -866,7 +868,7 @@ new #[Title('Detail Rencana Akad')] class extends Component
                                                     'bg-rose-500' => $progres < 50,
                                                 ]) style="width: {{ max(2, min(100, $progres)) }}%"></div>
                                             </div>
-                                            <span class="font-mono text-xs tabular-nums">{{ $progres }}%</span>
+                                            <span class="font-mono text-xs tabular-nums">{{ \App\Models\Master\Rumah::teksPersen($progres) }}%</span>
                                         </div>
                                     @endif
                                 </td>

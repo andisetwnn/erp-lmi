@@ -253,8 +253,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 
     // TEKNIK — Admin Teknik input progres fisik + LOT rumah (view tanpa harga)
+    // TEKNIK — bobot pekerjaan & SPK pembangunan. Penerbitan SPK mengikuti alur DDM
+    // (permintaan → persetujuan → terbit); progres sesudahnya meniru Opname Teknik Delta.
+    Route::prefix('teknik')->name('teknik.')->group(function () {
+        Route::livewire('bobot', 'pages::teknik.bobot')->middleware('permission:teknik.bobot.kelola')->name('bobot.index');
+        Route::middleware('permission:teknik.spk.kelola')->group(function () {
+            Route::livewire('spk/baru', 'pages::teknik.spk-form')->name('spk.create');
+            Route::livewire('spk/{id}/ubah', 'pages::teknik.spk-form')->whereNumber('id')->name('spk.edit');
+        });
+        Route::middleware('permission:teknik.spk.lihat')->group(function () {
+            Route::livewire('spk', 'pages::teknik.spk')->name('spk.index');
+            Route::livewire('spk/{id}', 'pages::teknik.spk-show')->whereNumber('id')->name('spk.show');
+        });
+    });
+
     Route::middleware('permission:teknik.rumah.lihat')->prefix('teknik')->name('teknik.')->group(function () {
         Route::livewire('rumah', 'pages::teknik.rumah')->name('rumah.index');
+        // Excel progres mingguan Admin Teknik — sumber progres & LOT sejak 10 Des 2026.
+        Route::livewire('unggah-progres', 'pages::teknik.unggah-progres')
+            ->middleware('permission:teknik.rumah.update')->name('unggah-progres');
     });
 
     // FINANCE — proses approval, jurnal, dll

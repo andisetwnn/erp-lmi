@@ -297,15 +297,40 @@
                     </flux:sidebar.group>
                 @endcanany
 
-                @can('teknik.rumah.lihat')
+                @canany(['teknik.rumah.lihat', 'teknik.bobot.kelola', 'teknik.spk.lihat'])
                     <flux:sidebar.group :heading="__('Teknik')" icon="wrench-screwdriver" expandable
                                         :expanded="request()->routeIs('teknik.*')">
-                        <flux:sidebar.item icon="home-modern" :href="route('teknik.rumah.index')"
-                                           :current="request()->routeIs('teknik.rumah.*')" wire:navigate>
-                            {{ __('Data Rumah') }}
-                        </flux:sidebar.item>
+                        @can('teknik.rumah.lihat')
+                            <flux:sidebar.item icon="home-modern" :href="route('teknik.rumah.index')"
+                                               :current="request()->routeIs('teknik.rumah.*')" wire:navigate>
+                                {{ __('Data Rumah') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('teknik.rumah.update')
+                            <flux:sidebar.item icon="arrow-up-tray" :href="route('teknik.unggah-progres')"
+                                               :current="request()->routeIs('teknik.unggah-progres')" wire:navigate>
+                                {{ __('Unggah Progres') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('teknik.spk.lihat')
+                            @php
+                                // Penyetuju melihat jumlah permintaan SPK yang menunggu keputusannya.
+                                $spkMenunggu = auth()->user()->can('teknik.spk.setujui')
+                                    ? \App\Models\Teknik\Spk::where('status', 'diajukan')->count() : 0;
+                            @endphp
+                            <flux:sidebar.item icon="clipboard-document-list" :href="route('teknik.spk.index')"
+                                               :current="request()->routeIs('teknik.spk.*')" :badge="$spkMenunggu ?: null" wire:navigate>
+                                {{ __('SPK') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('teknik.bobot.kelola')
+                            <flux:sidebar.item icon="scale" :href="route('teknik.bobot.index')"
+                                               :current="request()->routeIs('teknik.bobot.*')" wire:navigate>
+                                {{ __('Bobot Pekerjaan') }}
+                            </flux:sidebar.item>
+                        @endcan
                     </flux:sidebar.group>
-                @endcan
+                @endcanany
 
                 @canany(['pembelian.minta', 'pembelian.review', 'pembelian.anggaran', 'pembelian.po', 'pembelian.bayar', 'pembelian.terima', 'pembelian.lihat', 'master.supplier.kelola'])
                     @php

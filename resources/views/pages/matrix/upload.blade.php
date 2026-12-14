@@ -10,7 +10,8 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
-new #[Title('Unggah Matrix')] class extends Component {
+new #[Title('Unggah Matrix')] class extends Component
+{
     use WithFileUploads;
 
     public $berkas = null;
@@ -55,7 +56,7 @@ new #[Title('Unggah Matrix')] class extends Component {
                 MatrixImportService::teksMinggu((int) $minggu),
                 MatrixImportService::teksPeriode($bulan),
             );
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Flux::toast(variant: 'danger', heading: __('Gagal dibaca'), text: $e->getMessage());
 
             return;
@@ -69,14 +70,11 @@ new #[Title('Unggah Matrix')] class extends Component {
             'file' => $import->nama_file,
         ]);
 
-        // Untuk sementara data teknik selalu ikut diperbarui dari Matrix (keputusan 24 Nov 2026).
+        // Dari Matrix tinggal subcon; progres & LOT dari Unggah Progres Teknik sejak 10 Des 2026.
         $hasil = app(MatrixSinkronTeknik::class)->jalankan($import, Auth::id());
 
-        $pesan .= ' '.__('Data teknik: :unit unit diperbarui (:progres progres, :lot LOT, :subcon subcon).', [
+        $pesan .= ' '.__('Subcon: :unit unit diperbarui di Data Rumah.', [
             'unit' => $hasil['diperbarui'],
-            'progres' => $hasil['progres'],
-            'lot' => $hasil['lot'],
-            'subcon' => $hasil['subcon'],
         ]);
 
         if ($hasil['subcon_baru'] > 0) {
@@ -285,7 +283,7 @@ new #[Title('Unggah Matrix')] class extends Component {
                     </div>
 
                     <p class="text-xs leading-relaxed text-zinc-500">
-                        {{ __('Progres bangunan, LOT, dan subcon di Data Rumah ikut diperbarui dari berkas ini. Unit yang kolomnya kosong di berkas tidak disentuh.') }}
+                        {{ __('Subcon di Data Rumah ikut diperbarui dari berkas ini. Progres bangunan dan LOT tidak lagi diambil dari Matrix — sumbernya Unggah Progres di menu Teknik.') }}
                         {{ __('Tanggal pemberkasan (berkas lengkap, wawancara, SP3K, LPA) tidak ikut diambil dari Matrix — Admin KPR menginputnya langsung di menu Pemberkasan.') }}
                     </p>
 

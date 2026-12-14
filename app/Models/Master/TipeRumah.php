@@ -2,6 +2,7 @@
 
 namespace App\Models\Master;
 
+use App\Models\Teknik\BobotPekerjaanGrup;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,6 +20,7 @@ class TipeRumah extends Model
         'luas_tanah',
         'luas_bangunan',
         'harga_jual',
+        'harga_borongan',
         'harga_all_in',
         'plafon_kpr',
         'biaya_administrasi',
@@ -33,6 +35,7 @@ class TipeRumah extends Model
         'luas_tanah' => 'decimal:2',
         'luas_bangunan' => 'decimal:2',
         'harga_jual' => 'decimal:2',
+        'harga_borongan' => 'decimal:2',
         'harga_all_in' => 'decimal:2',
         'plafon_kpr' => 'decimal:2',
         'biaya_administrasi' => 'decimal:2',
@@ -49,6 +52,12 @@ class TipeRumah extends Model
     public function rumah(): HasMany
     {
         return $this->hasMany(Rumah::class);
+    }
+
+    /** Bobot pekerjaan (Modul Teknik) — grup berurutan beserta itemnya. */
+    public function bobotGrup(): HasMany
+    {
+        return $this->hasMany(BobotPekerjaanGrup::class)->orderBy('urutan')->orderBy('id');
     }
 
     public function updatedByUser(): BelongsTo

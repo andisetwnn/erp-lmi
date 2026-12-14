@@ -690,9 +690,9 @@ it('melaporkan sel yang tidak terbaca dan tidak lagi mengisi pemberkasan', funct
         ->assertSee('SUDAH');
 });
 
-it('selalu memperbarui progres dan LOT di Data Rumah saat diunggah', function () {
-    // Saklar "Sekalian perbarui data teknik" dihapus 24 Nov 2026 — untuk
-    // sementara setiap unggahan langsung menyalurkan progres & LOT.
+it('tidak lagi memperbarui progres dan LOT di Data Rumah saat diunggah', function () {
+    // Sejak 10 Des 2026 progres & LOT datang dari Excel Admin Teknik lewat
+    // Unggah Progres; Matrix yang akan dihentikan tidak boleh ikut menimpanya.
     $this->seed([ProyekSeeder::class, TipeRumahSeeder::class]);
     $tipe = TipeRumah::first();
     $rumah = Rumah::create([
@@ -713,8 +713,8 @@ it('selalu memperbarui progres dan LOT di Data Rumah saat diunggah', function ()
 
     $rumah->refresh();
 
-    expect($rumah->progres_fisik)->toBe(94)
-        ->and($rumah->lot)->toBe(2);
+    expect($rumah->progres_fisik)->toBe(0.0)
+        ->and($rumah->lot)->toBeNull();
 });
 
 /** Ubah baris BUDI MATRIX di sheet MIKRO pada berkas tiruan. */

@@ -123,6 +123,10 @@ new #[Title('Pengguna Sistem')] class extends Component
         // Teknik
         'teknik.rumah.lihat'        => 'Lihat Data Rumah Teknik',
         'teknik.rumah.update'       => 'Update Progres Fisik Rumah',
+        'teknik.bobot.kelola'       => 'Kelola Bobot Pekerjaan',
+        'teknik.spk.lihat'          => 'Lihat SPK Pembangunan',
+        'teknik.spk.kelola'         => 'Buat & Ajukan Permintaan SPK',
+        'teknik.spk.setujui'        => 'Setujui / Tolak SPK',
         // Target Marketing
         'target.kelola'             => 'Kelola Target Marketing (RAB)',
         'promo.kelola'              => 'Kelola Promo Penjualan',
@@ -203,6 +207,10 @@ new #[Title('Pengguna Sistem')] class extends Component
         'legal.lihat'               => 'Hanya melihat data sertifikat per unit — tidak bisa mengisi. Cocok untuk Direktur, PM, Finance, dan Admin KPR.',
         'teknik.rumah.lihat'        => 'Akses menu Teknik → Data Rumah. Lihat daftar unit dengan progres fisik, LOT, dan status bangunan (tanpa data harga/finansial). Cocok untuk Admin Teknik, PM, Direktur.',
         'teknik.rumah.update'       => 'Update persentase progres fisik pembangunan unit (0-100%) + nomor LOT sertifikat. Setiap perubahan otomatis tercatat di log audit trail.',
+        'teknik.bobot.kelola'       => 'Menyusun bobot pekerjaan tiap tipe rumah (grup, item, minggu mulai, durasi, langkah pengerjaan), impor Time Schedule dari Excel, dan mengisi harga borongan per tipe. Dasar checklist pengawas dan kurva-S SPK.',
+        'teknik.spk.lihat'          => 'Akses menu Teknik → SPK. Lihat daftar dan detail SPK pembangunan beserta unit, nilai kontrak, dan jadwal kurva-S. Cocok untuk Direktur dan Project Manager.',
+        'teknik.spk.kelola'         => 'Membuat permintaan SPK (subcon, unit per LOT, harga borongan, jadwal, ketentuan), mengubahnya selama masih draft/ditolak, lalu mengajukannya untuk disetujui. Biasanya Admin Teknik.',
+        'teknik.spk.setujui'        => 'Menyetujui permintaan SPK sehingga terbit (nomor SPK, salinan bobot per unit, jadwal kurva-S) atau menolaknya dengan alasan. Biasanya Project Manager.',
         'promo.kelola'              => 'Membuat promo penjualan (potongan UM atau booking fee sesuai usia) beserta masa berlaku dan unitnya, serta melampirkan promo susulan ke SPR yang terlewat. Promo ditanggung developer — angka di SPR tidak berubah.',
         'target.kelola'             => 'Input & edit target penjualan/akad per proyek per tahun (RAB tahunan). Angka target akan tampil di matrix Marketing Performance dashboard direksi. Biasanya diinput oleh Direktur di awal tahun.',
         // Finance

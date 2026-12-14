@@ -2,6 +2,7 @@
 
 use App\Exports\MatrixSistemExport;
 use App\Livewire\Concerns\Sortable;
+use App\Models\Master\ProgresTeknikUnggahan;
 use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
 use App\Models\Matrix\MatrixImport;
@@ -246,6 +247,7 @@ new #[Title('Matrix Sistem')] class extends Component
             'daftarTipe' => $dariKategori->pluck('tipe')->filter()->unique()->sort()->values()->all(),
             // Dari semua tab, supaya pilihan sales tetap berlaku saat pindah tab.
             'daftarSales' => $this->semua()->pluck('sales')->filter()->unique()->sort()->values()->all(),
+            'progresTeknik' => ProgresTeknikUnggahan::terakhir($this->proyekId),
             'unggahanMatrix' => MatrixImport::terakhir(),
         ];
     }
@@ -269,8 +271,13 @@ new #[Title('Matrix Sistem')] class extends Component
                 <div>
                 <div class="font-semibold text-zinc-700 dark:text-zinc-300">{{ __('Data langsung dari sistem') }}</div>
                 <div>{{ __('Per') }} {{ now()->translatedFormat('d M Y, H:i') }}</div>
-                @if ($unggahanMatrix)
-                    {{-- Progres, LOT, dan subcon unit masih diperbarui dari unggahan Matrix. --}}
+                @if ($progresTeknik)
+                    {{-- Progres & LOT dari Excel Admin Teknik sejak 10 Des 2026. --}}
+                    <div class="mt-1 text-zinc-400">
+                        {{ __('Progres & LOT dari Teknik per') }}
+                        {{ $progresTeknik->tanggal_progres->translatedFormat('d M Y') }}
+                    </div>
+                @elseif ($unggahanMatrix)
                     <div class="mt-1 text-zinc-400">
                         {{ __('Progres, LOT & subcon dari unggahan Matrix') }}
                         {{ $unggahanMatrix->created_at->translatedFormat('d M Y') }}

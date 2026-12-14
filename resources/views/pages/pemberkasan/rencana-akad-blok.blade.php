@@ -6,6 +6,7 @@ use App\Models\Master\Proyek;
 use App\Models\Master\RencanaAkadUnit;
 use App\Models\Master\Rumah;
 use App\Models\Master\Spr;
+use App\Support\ProyekAktif;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
@@ -45,7 +46,7 @@ new #[Title('Rencana Akad — Berdasarkan Blok')] class extends Component
         if ($this->bulan === '') {
             $this->bulan = now()->format('Y-m');
         }
-        $this->proyekId = \App\Support\ProyekAktif::sinkron($this->proyekId);
+        $this->proyekId = ProyekAktif::sinkron($this->proyekId);
     }
 
     /** Daftar blok yang tersedia di proyek — untuk dropdown filter. */
@@ -161,7 +162,7 @@ new #[Title('Rencana Akad — Berdasarkan Blok')] class extends Component
             'unit' => $rumah?->kode_unit,
             'lot' => $rumah?->lot,
             'proyek' => $rumah?->proyek?->kode_surat ?? $rumah?->proyek?->nama_proyek,
-            'persen_rmh' => (int) ($rumah?->progres_fisik ?? 0),
+            'persen_rmh' => (float) ($rumah?->progres_fisik ?? 0),
             'hgb' => $unit?->hgb,
             'tipe' => $tipe?->nama_tipe,
             'nama' => $prospect?->nama_lengkap,
@@ -425,7 +426,7 @@ new #[Title('Rencana Akad — Berdasarkan Blok')] class extends Component
                                 </td>
                                 <td class="px-2 py-2">{{ $b['proyek'] }}</td>
                                 <td class="px-2 py-2 text-center">{{ $b['lot'] ?? '—' }}</td>
-                                <td class="px-2 py-2 text-right tabular-nums">{{ $b['persen_rmh'] }}</td>
+                                <td class="px-2 py-2 text-right tabular-nums">{{ Rumah::teksPersen($b['persen_rmh']) }}</td>
                                 <td class="px-2 py-2 font-mono text-[11px]">{{ $b['hgb'] ?? '—' }}</td>
                                 <td class="px-2 py-2">{{ $b['tipe'] ?? '—' }}</td>
                                 {{-- KONSUMEN --}}

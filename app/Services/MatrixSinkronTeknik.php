@@ -10,20 +10,17 @@ use App\Models\Matrix\MatrixUnit;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Salurkan progres bangunan & LOT dari berkas Matrix ke data teknik.
+ * Salurkan subcon dari berkas Matrix ke data teknik.
  *
- * Matrix disusun mingguan oleh Admin KPR dan sering lebih mutakhir daripada isi
- * menu Teknik. Selama modul teknik belum dipakai rutin, berkas itulah sumber
- * paling segar untuk progres fisik.
- *
- * Unit yang kolomnya kosong di Matrix sengaja tidak disentuh. Kosong berarti belum
- * diisi, bukan nol persen — menuliskannya sebagai nol akan menghapus progres yang
- * sudah benar.
+ * Sejak 10 Des 2026 progres bangunan dan LOT tidak lagi diambil dari Matrix —
+ * sumbernya Excel progres Admin Teknik lewat Unggah Progres (ProgresTeknikService).
+ * Dua sumber yang sama-sama menimpa akan saling membatalkan, dan unggahan Matrix
+ * memang akan dihentikan.
  */
 class MatrixSinkronTeknik
 {
     /**
-     * @return array{diperbarui: int, progres: int, lot: int, subcon: int, subcon_baru: int, tanpa_unit: int, dilewati: int}
+     * @return array{diperbarui: int, subcon: int, subcon_baru: int, tanpa_unit: int, dilewati: int}
      */
     public function jalankan(MatrixImport $import, ?int $userId = null): array
     {
@@ -31,12 +28,11 @@ class MatrixSinkronTeknik
         $rumah = $this->rumahTerindeks($proyekId);
 
         $hasil = [
-            'diperbarui' => 0, 'progres' => 0, 'lot' => 0,
-            'subcon' => 0, 'subcon_baru' => 0, 'tanpa_unit' => 0, 'dilewati' => 0,
+            'diperbarui' => 0, 'subcon' => 0, 'subcon_baru' => 0, 'tanpa_unit' => 0, 'dilewati' => 0,
         ];
 
         $unit = MatrixUnit::where('matrix_import_id', $import->id)
-            ->get(['blok', 'nomor_unit', 'progres', 'lot', 'subcon']);
+            ->get(['blok', 'nomor_unit', 'subcon']);
 
         DB::transaction(function () use ($unit, $rumah, $userId, &$hasil) {
             foreach ($unit as $u) {
@@ -50,20 +46,6 @@ class MatrixSinkronTeknik
                 }
 
                 $ubah = [];
-
-                if ($u->progres !== null) {
-                    $baru = max(0, min(100, (int) round((float) $u->progres)));
-
-                    if ($baru !== (int) $target->progres_fisik) {
-                        $ubah['progres_fisik'] = $baru;
-                        $hasil['progres']++;
-                    }
-                }
-
-                if (filled($u->lot) && is_numeric($u->lot) && (int) $u->lot !== (int) $target->lot) {
-                    $ubah['lot'] = (int) $u->lot;
-                    $hasil['lot']++;
-                }
 
                 if (filled($u->subcon)) {
                     $subcon = $this->subconDariNama($u->subcon, $hasil);
@@ -177,7 +159,7 @@ class MatrixSinkronTeknik
     {
         return Rumah::query()
             ->when($proyekId, fn ($q) => $q->where('proyek_id', $proyekId))
-            ->get(['id', 'blok', 'nomor_unit', 'progres_fisik', 'lot', 'subcon_id'])
+            ->get(['id', 'blok', 'nomor_unit', 'subcon_id'])
             ->mapWithKeys(fn (Rumah $r) => [
                 strtoupper($r->blok).'-'.ltrim($r->nomor_unit, '0') => $r,
             ])

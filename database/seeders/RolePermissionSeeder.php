@@ -70,6 +70,10 @@ class RolePermissionSeeder extends Seeder
             // ─── TEKNIK (progres fisik bangunan) ───
             'teknik.rumah.lihat',   // Lihat menu teknik/rumah (Admin Teknik, PM, Direktur)
             'teknik.rumah.update',  // Update progres fisik + LOT (Admin Teknik only)
+            'teknik.bobot.kelola',  // Bobot pekerjaan per tipe rumah + harga borongan (dasar progres & kurva-S)
+            'teknik.spk.lihat',     // Lihat daftar & detail SPK pembangunan
+            'teknik.spk.kelola',    // Buat, ubah, ajukan permintaan SPK (Admin Teknik)
+            'teknik.spk.setujui',   // Setujui (terbitkan) atau tolak permintaan SPK
 
             // ─── TARGET MARKETING (RAB tahunan direksi) ───
             'target.kelola',        // Input/edit target akad & penjualan per proyek per tahun
@@ -133,6 +137,7 @@ class RolePermissionSeeder extends Seeder
                 'rencanaakad.approve',
                 'rencanaakad.lihat',
                 'target.kelola',
+                'teknik.spk.lihat',
                 'spr.lihat',
                 'spr.cetak',
                 'pemberkasan.lihat',
@@ -170,6 +175,9 @@ class RolePermissionSeeder extends Seeder
                 'pemberkasan.lihat',
                 'legal.lihat',
                 'teknik.rumah.lihat',
+                'teknik.spk.lihat',
+                // teknik.spk.setujui (PM penyetuju SPK, keputusan 30 Nov 2026) belum dipasang: alur
+                // permintaan SPK menunggu contoh SPK dari Teknik. SPK berjalan datang dari Excel (10 Des 2026).
                 'laporan.lihat',
                 'log.lihat',
                 'monitoring.lihat',
@@ -258,6 +266,8 @@ class RolePermissionSeeder extends Seeder
                 'pembelian.minta',
                 'pembelian.terima',
                 'teknik.rumah.update',
+                'teknik.spk.lihat',
+                // teknik.bobot.kelola & teknik.spk.kelola menyusul bersama alur permintaan SPK.
             ],
 
             // Admin Legal: pecah sertifikat sampai diserahkan ke bank.

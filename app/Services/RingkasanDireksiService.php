@@ -73,7 +73,7 @@ class RingkasanDireksiService
 
         $totalKavling = $countByProyek();
         $rumahSelesai = $countByProyek(fn ($q) => $q->where('progres_fisik', 100));
-        $rumahProses = $countByProyek(fn ($q) => $q->whereBetween('progres_fisik', [1, 99]));
+        $rumahProses = $countByProyek(fn ($q) => $q->where('progres_fisik', '>', 0)->where('progres_fisik', '<', 100));
 
         $per = fn (string $kunci) => $countByProyek(fn ($q) => $this->saringPersediaan($kunci, $q, $tahun));
         $akadUnit = $per('akad');

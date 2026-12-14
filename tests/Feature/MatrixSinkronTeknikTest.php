@@ -13,9 +13,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 /**
- * Matrix disusun mingguan dan sering lebih mutakhir daripada isi menu Teknik.
- * Progres bangunan & LOT-nya bisa disalurkan ke master rumah saat berkasnya
- * diunggah — tapi hanya kolom yang benar-benar terisi.
+ * Dari Matrix tinggal subcon yang disalurkan ke master rumah. Sejak 10 Des 2026
+ * progres bangunan & LOT datang dari Excel Admin Teknik (lihat ProgresTeknikTest).
  */
 beforeEach(function () {
     $this->seed();
@@ -54,20 +53,18 @@ function sinkron(?int $userId = null): array
     return app(MatrixSinkronTeknik::class)->jalankan(test()->import, $userId);
 }
 
-it('memperbarui progres fisik dan LOT dari berkas', function () {
-    $rumah = buatRumahTeknik('AA', '01');
+it('tidak lagi mengubah progres fisik dan LOT — sumbernya Excel Teknik', function () {
+    $rumah = buatRumahTeknik('AA', '01', ['progres_fisik' => 87.27, 'lot' => 5]);
     buatBarisMatrix('AA', '01', 94.41, '3');
 
     $hasil = sinkron();
 
     $rumah->refresh();
 
-    // 94,41 dibulatkan ke satuan persen.
-    expect($rumah->progres_fisik)->toBe(94)
-        ->and($rumah->lot)->toBe(3)
-        ->and($hasil['diperbarui'])->toBe(1)
-        ->and($hasil['progres'])->toBe(1)
-        ->and($hasil['lot'])->toBe(1);
+    expect($rumah->progres_fisik)->toBe(87.27)
+        ->and($rumah->lot)->toBe(5)
+        ->and($hasil['diperbarui'])->toBe(0)
+        ->and($rumah->progres_updated_at)->toBeNull();
 });
 
 it('tidak mengosongkan progres yang sudah ada kalau berkasnya kosong', function () {
@@ -77,14 +74,14 @@ it('tidak mengosongkan progres yang sudah ada kalau berkasnya kosong', function 
 
     sinkron();
 
-    expect($rumah->refresh()->progres_fisik)->toBe(75);
+    expect($rumah->refresh()->progres_fisik)->toBe(75.0);
 });
 
 it('mencatat siapa dan kapan yang memperbaruinya', function () {
     // Supaya Admin Teknik tahu angka itu datang dari unggahan, bukan dari orang.
     $user = User::factory()->create();
     $rumah = buatRumahTeknik('AA', '03');
-    buatBarisMatrix('AA', '03', 50);
+    buatBarisMatrix('AA', '03', 50)->update(['subcon' => 'WINARTO']);
 
     sinkron($user->id);
 
@@ -97,11 +94,11 @@ it('mencatat siapa dan kapan yang memperbaruinya', function () {
 it('menyamakan nomor berawalan nol dengan yang tanpa nol', function () {
     // Isi master tidak seragam: sebagian "7", sebagian "07".
     $rumah = buatRumahTeknik('AA', '7');
-    buatBarisMatrix('AA', '07', 60);
+    buatBarisMatrix('AA', '07', 60)->update(['subcon' => 'WINARTO']);
 
     sinkron();
 
-    expect($rumah->refresh()->progres_fisik)->toBe(60);
+    expect($rumah->refresh()->subcon?->nama)->toBe('WINARTO');
 });
 
 it('menghitung unit berkas yang belum ada di master rumah', function () {
@@ -125,13 +122,13 @@ it('tidak menyentuh unit yang nilainya sudah sama', function () {
         ->and($rumah->refresh()->progres_updated_at)->toBeNull();
 });
 
-it('membatasi progres pada rentang nol sampai seratus', function () {
+it('tidak menulis angka progres Matrix yang janggal ke master rumah', function () {
     $rumah = buatRumahTeknik('AA', '05');
     buatBarisMatrix('AA', '05', 142.7);
 
     sinkron();
 
-    expect($rumah->refresh()->progres_fisik)->toBe(100);
+    expect($rumah->refresh()->progres_fisik)->toBe(0.0);
 });
 
 it('memakai nama subcon, dan melengkapi catatan lama yang masih berupa kode', function () {

@@ -4,6 +4,7 @@ use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
 use App\Models\Master\RumahProgresLog;
 use App\Models\Master\Subcon;
+use App\Support\ProyekAktif;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
 
     public ?string $editKode = null;
 
-    public int $val_progres = 0;
+    public ?float $val_progres = 0;
 
     public ?int $val_lot = null;
 
@@ -52,7 +53,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
 
     public ?int $massal_subcon_id = null;
 
-    public ?int $massal_progres = null;
+    public ?float $massal_progres = null;
 
     /**
      * LOT = gelombang pembangunan: semua unit yang dipilih masuk LOT yang sama
@@ -65,9 +66,21 @@ new #[Title('Data Rumah — Teknik')] class extends Component
     // Drawer history log
     public ?int $logRumahId = null;
 
+    /**
+     * Progres, LOT, dan subcon datang dari Excel mingguan Admin Teknik lewat Unggah
+     * Progres (14 Des 2026). Isian manual di sini akan tertimpa unggahan berikutnya,
+     * jadi kendali ubahnya tidak ditampilkan.
+     */
+    public const UBAH_MANUAL = false;
+
+    public function bolehUbahManual(): bool
+    {
+        return self::UBAH_MANUAL && (bool) Auth::user()?->can('teknik.rumah.update');
+    }
+
     public function mount(): void
     {
-        $this->selectedProyekId = \App\Support\ProyekAktif::sinkron($this->selectedProyekId);
+        $this->selectedProyekId = ProyekAktif::sinkron($this->selectedProyekId);
     }
 
     #[On('active-proyek-changed')]
@@ -129,7 +142,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
 
         $this->validate([
             'massal_subcon_id' => ['nullable', 'exists:subcon,id'],
-            'massal_progres' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'massal_progres' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'massal_lot' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'val_catatan' => ['nullable', 'string', 'max:500'],
         ], [], [
@@ -162,7 +175,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                     $ubah['lot'] = $this->massal_lot;
                 }
 
-                $progresLama = (int) $r->progres_fisik;
+                $progresLama = (float) $r->progres_fisik;
 
                 if ($this->massal_progres !== null) {
                     $ubah['progres_fisik'] = $this->massal_progres;
@@ -198,7 +211,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
         $r = Rumah::findOrFail($rumahId);
         $this->editId = $r->id;
         $this->editKode = $r->kode_unit;
-        $this->val_progres = (int) $r->progres_fisik;
+        $this->val_progres = (float) $r->progres_fisik;
         $this->val_lot = $r->lot;
         $this->val_subcon_id = $r->subcon_id;
         $this->val_catatan = '';
@@ -211,15 +224,15 @@ new #[Title('Data Rumah — Teknik')] class extends Component
         abort_unless(Auth::user()?->can('teknik.rumah.update'), 403);
 
         $this->validate([
-            'val_progres' => ['required', 'integer', 'min:0', 'max:100'],
+            'val_progres' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'val_lot' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'val_subcon_id' => ['nullable', 'exists:subcon,id'],
             'val_catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
         $r = Rumah::findOrFail($this->editId);
-        $progresLama = (int) $r->progres_fisik;
-        $progresBaru = (int) $this->val_progres;
+        $progresLama = (float) $r->progres_fisik;
+        $progresBaru = round((float) $this->val_progres, 2);
 
         $r->update([
             'progres_fisik' => $progresBaru,
@@ -276,7 +289,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                 $s = "%{$this->search}%";
                 $q->where(function ($qq) use ($s) {
                     $qq->whereRaw("CONCAT(blok,'-',nomor_unit) like ?", [Rumah::normalCari($s)])
-                    ->orWhere(fn ($u) => $u->cariKodeUnit($this->search))
+                        ->orWhere(fn ($u) => $u->cariKodeUnit($this->search))
                         ->orWhere('lot', 'like', $s)
                         ->orWhereHas('subcon', fn ($c) => $c->where('nama', 'like', $s));
                 });
@@ -288,7 +301,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
             ->selectRaw('
                 COUNT(*) as total,
                 SUM(CASE WHEN progres_fisik = 0 THEN 1 ELSE 0 END) as belum,
-                SUM(CASE WHEN progres_fisik BETWEEN 1 AND 99 THEN 1 ELSE 0 END) as proses,
+                SUM(CASE WHEN progres_fisik > 0 AND progres_fisik < 100 THEN 1 ELSE 0 END) as proses,
                 SUM(CASE WHEN progres_fisik = 100 THEN 1 ELSE 0 END) as selesai
             ')->first();
 
@@ -315,7 +328,6 @@ new #[Title('Data Rumah — Teknik')] class extends Component
             'logRumah' => $this->logRumahId ? Rumah::find($this->logRumahId) : null,
         ];
     }
-
 }; ?>
 
 <section class="w-full">
@@ -328,10 +340,15 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                 </div>
                 <div>
                     <flux:heading size="xl">{{ __('Data Rumah — Teknik') }}</flux:heading>
-                    <flux:subheading>Progres pembangunan fisik, LOT (gelombang pembangunan), & subcon per unit</flux:subheading>
+                    <flux:subheading>Progres pembangunan fisik, LOT (gelombang pembangunan), & subcon per unit — diperbarui dari Excel mingguan Teknik</flux:subheading>
                 </div>
             </div>
-            <x-tombol-panduan modul="teknik" class="self-center" />
+            <div class="flex items-center gap-2 self-center">
+                @can('teknik.rumah.update')
+                    <flux:button size="sm" icon="arrow-up-tray" :href="route('teknik.unggah-progres')" wire:navigate>Unggah Progres</flux:button>
+                @endcan
+                <x-tombol-panduan modul="teknik" />
+            </div>
         </div>
 
         {{-- FILTER RANGE SLIDER — Progres Fisik dari X% sampai Y% --}}
@@ -475,7 +492,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
             </div>
         @else
             {{-- BILAH AKSI MASSAL --}}
-            @if ($terpilih && Auth::user()?->can('teknik.rumah.update'))
+            @if ($terpilih && $this->bolehUbahManual())
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-2.5 dark:border-cyan-900/40 dark:bg-cyan-950/30">
                     <span class="text-sm font-medium text-cyan-900 dark:text-cyan-200">
                         {{ count($terpilih) }} unit dipilih
@@ -495,7 +512,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                     <table class="w-full text-xs">
                         <thead class="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800">
                             <tr class="text-left uppercase text-[10px] font-semibold text-zinc-500">
-                                @if (Auth::user()?->can('teknik.rumah.update'))
+                                @if ($this->bolehUbahManual())
                                     <th class="w-8 px-3 py-2.5">
                                         <input type="checkbox"
                                                wire:click="pilihSemuaHalaman({{ Illuminate\Support\Js::from($rumahs->pluck('id')) }})"
@@ -515,7 +532,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                         </thead>
                         <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
                             @php
-                                $canUpdate = Auth::user()?->can('teknik.rumah.update');
+                                $canUpdate = $this->bolehUbahManual();
                                 // Warna progress bar dari nilai persen (visual saja, bukan status).
                                 $progBarCls = fn ($p) => match (true) {
                                     $p == 0 => 'bg-zinc-300 dark:bg-zinc-700',
@@ -545,7 +562,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                                             <div class="h-2 w-24 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
                                                 <div class="h-full {{ $progBarCls($r->progres_fisik) }}" style="width: {{ $r->progres_fisik }}%"></div>
                                             </div>
-                                            <span class="font-mono text-xs font-semibold tabular-nums">{{ $r->progres_fisik }}%</span>
+                                            <span class="font-mono text-xs font-semibold tabular-nums">{{ $r->progres_teks }}%</span>
                                         </div>
                                     </td>
                                     <td class="whitespace-nowrap px-3 py-2 text-[11px] text-zinc-500">
@@ -567,7 +584,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ Auth::user()?->can('teknik.rumah.update') ? 9 : 8 }}" class="px-4 py-12 text-center text-zinc-400">
+                                    <td colspan="{{ $this->bolehUbahManual() ? 9 : 8 }}" class="px-4 py-12 text-center text-zinc-400">
                                         Tidak ada rumah di proyek ini.
                                     </td>
                                 </tr>
@@ -599,7 +616,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
             </flux:select>
             @error('massal_subcon_id') <div class="text-xs text-rose-600">{{ $message }}</div> @enderror
 
-            <flux:input type="number" min="0" max="100" wire:model="massal_progres"
+            <flux:input type="number" min="0" max="100" step="0.01" wire:model="massal_progres"
                         label="Progres Fisik (%)" placeholder="kosongkan kalau tidak diubah" />
             @error('massal_progres') <div class="text-xs text-rose-600">{{ $message }}</div> @enderror
 
@@ -640,7 +657,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                     <input type="range" min="0" max="100" step="1" wire:model.live="val_progres"
                            class="min-w-0 flex-1 accent-cyan-600" />
                     <div class="flex shrink-0 items-center gap-1">
-                        <input type="number" min="0" max="100" step="1" wire:model.live="val_progres"
+                        <input type="number" min="0" max="100" step="0.01" wire:model.live="val_progres"
                                class="w-20 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-right font-mono text-sm tabular-nums focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500 dark:border-zinc-600 dark:bg-zinc-800" />
                         <span class="text-sm font-medium text-zinc-500">%</span>
                     </div>
@@ -653,7 +670,7 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                 <div class="mt-2 flex flex-wrap gap-1">
                     @foreach ([0, 25, 50, 75, 100] as $preset)
                         <flux:button size="xs"
-                                     :variant="(int) $val_progres === $preset ? 'primary' : 'outline'"
+                                     :variant="(float) $val_progres === (float) $preset ? 'primary' : 'outline'"
                                      wire:click="$set('val_progres', {{ $preset }})">
                             {{ $preset }}%
                         </flux:button>
@@ -712,9 +729,9 @@ new #[Title('Data Rumah — Teknik')] class extends Component
                                 <tr>
                                     <td class="whitespace-nowrap px-3 py-2 text-zinc-600">{{ $log->created_at?->format('d/m/y H:i') }}</td>
                                     <td class="whitespace-nowrap px-3 py-2 font-mono">
-                                        <span class="text-zinc-400">{{ $log->progres_dari ?? 0 }}%</span>
+                                        <span class="text-zinc-400">{{ Rumah::teksPersen($log->progres_dari ?? 0) }}%</span>
                                         <flux:icon.arrow-right class="mx-1 inline size-3 text-zinc-400" />
-                                        <span class="font-semibold text-cyan-700 dark:text-cyan-400">{{ $log->progres_ke }}%</span>
+                                        <span class="font-semibold text-cyan-700 dark:text-cyan-400">{{ Rumah::teksPersen($log->progres_ke) }}%</span>
                                     </td>
                                     <td class="px-3 py-2 text-zinc-600">{{ $log->catatan ?: '—' }}</td>
                                     <td class="whitespace-nowrap px-3 py-2 text-zinc-500">{{ $log->updatedBy?->name ?? '—' }}</td>

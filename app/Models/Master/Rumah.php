@@ -43,7 +43,8 @@ class Rumah extends Model
         'biaya_tambahan' => 'decimal:2',
         'discount' => 'decimal:2',
         'ppn' => 'decimal:2',
-        'progres_fisik' => 'integer',
+        // Dua angka di belakang koma, persis seperti Excel progres Admin Teknik.
+        'progres_fisik' => 'float',
         'lot' => 'integer',
         'progres_updated_at' => 'datetime',
         'tanggal_launching' => 'date',
@@ -268,6 +269,23 @@ class Rumah extends Model
         return Attribute::make(
             get: fn () => "{$this->blok}-".str_pad((string) $this->nomor_unit, 2, '0', STR_PAD_LEFT),
         );
+    }
+
+    /** Progres bangunan untuk dibaca orang, mis. "87,27" atau "100" — tanpa tanda %. */
+    protected function progresTeks(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => self::teksPersen($this->progres_fisik),
+        );
+    }
+
+    /**
+     * Persen bergaya Indonesia: koma desimal, nol di belakang koma dibuang.
+     * 87.27 → "87,27", 80.5 → "80,5", 100.0 → "100".
+     */
+    public static function teksPersen(float|int|string|null $nilai): string
+    {
+        return rtrim(rtrim(number_format((float) $nilai, 2, ',', '.'), '0'), ',');
     }
 
     /** Nomor unit dgn zero-pad 2 digit ("8" → "08"). Untuk display standalone. */

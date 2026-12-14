@@ -2,6 +2,7 @@
 
 use App\Models\Master\Rumah;
 use App\Models\Master\RumahProgresLog;
+use App\Support\ProyekAktif;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -22,7 +23,7 @@ new #[Title('Dashboard')] class extends Component
 
     public function mount(): void
     {
-        $this->filterProyek = \App\Support\ProyekAktif::sinkron($this->filterProyek);
+        $this->filterProyek = ProyekAktif::sinkron($this->filterProyek);
     }
 
     #[On('active-proyek-changed')]
@@ -45,12 +46,12 @@ new #[Title('Dashboard')] class extends Component
 
         $total = (clone $this->unit())->count();
         $belumDicatat = (clone $this->unit())->where(fn ($q) => $q->whereNull('progres_fisik')->orWhere('progres_fisik', 0))->count();
-        $proses = (clone $this->unit())->whereBetween('progres_fisik', [1, 99])->count();
+        $proses = (clone $this->unit())->where('progres_fisik', '>', 0)->where('progres_fisik', '<', 100)->count();
         $selesai = (clone $this->unit())->where('progres_fisik', 100)->count();
         $lotKosong = (clone $this->unit())->where(fn ($q) => $q->whereNull('lot')->orWhere('lot', 0))->count();
 
         $sedangDikerjakan = (clone $this->unit())
-            ->whereBetween('progres_fisik', [1, 99])
+            ->where('progres_fisik', '>', 0)->where('progres_fisik', '<', 100)
             ->with('tipeRumah:id,nama_tipe')
             ->orderBy('progres_fisik')
             ->limit(10)
@@ -162,7 +163,7 @@ new #[Title('Dashboard')] class extends Component
                             <div class="rounded-lg border border-zinc-100 px-3 py-2 dark:border-zinc-800">
                                 <div class="flex items-center justify-between">
                                     <span class="text-sm font-semibold">{{ $r->kode_unit }}</span>
-                                    <span class="font-mono text-xs font-bold tabular-nums text-orange-700 dark:text-orange-400">{{ $r->progres_fisik }}%</span>
+                                    <span class="font-mono text-xs font-bold tabular-nums text-orange-700 dark:text-orange-400">{{ $r->progres_teks }}%</span>
                                 </div>
                                 <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
                                     <div class="h-full rounded-full bg-orange-500" style="width: {{ $r->progres_fisik }}%"></div>
@@ -192,9 +193,9 @@ new #[Title('Dashboard')] class extends Component
                                 <div class="flex items-center justify-between text-sm">
                                     <span class="font-semibold">{{ $log->rumah?->kode_unit }}</span>
                                     <span class="font-mono text-xs tabular-nums">
-                                        <span class="text-zinc-400">{{ $log->progres_dari }}%</span>
+                                        <span class="text-zinc-400">{{ Rumah::teksPersen($log->progres_dari) }}%</span>
                                         <span class="text-zinc-400">→</span>
-                                        <span class="font-bold text-emerald-700 dark:text-emerald-400">{{ $log->progres_ke }}%</span>
+                                        <span class="font-bold text-emerald-700 dark:text-emerald-400">{{ Rumah::teksPersen($log->progres_ke) }}%</span>
                                     </span>
                                 </div>
                                 <div class="mt-0.5 text-[10px] text-zinc-500">
