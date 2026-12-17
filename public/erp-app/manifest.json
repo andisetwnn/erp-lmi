@@ -1,0 +1,33 @@
+{
+    "name": "ERP LMI — PT Langit Membangun Indonesia",
+    "short_name": "ERP LMI",
+    "description": "Penjualan, pemberkasan, teknik, dan keuangan PT Langit Membangun Indonesia.",
+    "id": "/",
+    "start_url": "/dashboard",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#ffffff",
+    "lang": "id",
+    "dir": "ltr",
+    "icons": [
+        {
+            "src": "/erp-app/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/erp-app/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/erp-app/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

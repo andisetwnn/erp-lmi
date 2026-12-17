@@ -23,10 +23,11 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+    // Hanya cache milik DBOS yang dibersihkan — cache ERP di asal yang sama dibiarkan.
     event.waitUntil(
         caches.keys()
             .then((kunci) => Promise.all(
-                kunci.filter((k) => k !== VERSI).map((k) => caches.delete(k))
+                kunci.filter((k) => k.startsWith('dbos-') && k !== VERSI).map((k) => caches.delete(k))
             ))
             .then(() => self.clients.claim())
     );
