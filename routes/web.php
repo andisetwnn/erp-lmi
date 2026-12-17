@@ -434,6 +434,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('/', 'pages::laporan.index')->name('index');
     });
 
+    // SITEPLAN (17 Des 2026) — keadaan penjualan tiap kavling di gambar siteplan; menu utama di
+    // bawah Dashboard. Izinnya sama dengan Laporan Matrix (keputusan user).
+    Route::livewire('siteplan', 'pages::siteplan.index')
+        ->middleware('permission:matrix.lihat|matrix.kelola')->name('siteplan.index');
+
     // MONITORING — seluruh aktivitas bisnis, realtime. Log User sudah dilebur ke sini,
     // jadi pemegang izin log.lihat yang lama tetap bisa membukanya.
     Route::middleware('permission:monitoring.lihat|log.lihat')->prefix('monitoring')->name('monitoring.')->group(function () {

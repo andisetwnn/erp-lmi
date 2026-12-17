@@ -284,6 +284,9 @@ new #[Title('Dashboard')] class extends Component
                 </x-info-button>
 
                 <span class="ml-auto text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Proyek to Date</span>
+                @canany(['matrix.lihat', 'matrix.kelola'])
+                    <flux:button size="xs" icon="map" :href="route('siteplan.index')" wire:navigate>{{ __('Siteplan') }}</flux:button>
+                @endcanany
             </div>
 
             {{-- Kartu ringkas: seluruh kavling terbagi habis menjadi akad, sudah dibangun

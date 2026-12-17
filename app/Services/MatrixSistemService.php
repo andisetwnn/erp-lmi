@@ -131,8 +131,8 @@ class MatrixSistemService
         };
     }
 
-    /** Status dibaca dari tahap paling jauh yang sudah dicapai. */
-    private function seksi(?Spr $spr): string
+    /** Status dibaca dari tahap paling jauh yang sudah dicapai. Dipakai juga Siteplan. */
+    public function seksi(?Spr $spr): string
     {
         $p = $spr?->pemberkasan;
 

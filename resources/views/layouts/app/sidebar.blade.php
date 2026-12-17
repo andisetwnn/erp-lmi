@@ -73,6 +73,11 @@
                     <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
+                    @canany(['matrix.lihat', 'matrix.kelola'])
+                        <flux:sidebar.item icon="map" :href="route('siteplan.index')" :current="request()->routeIs('siteplan.*')" wire:navigate>
+                            {{ __('Siteplan') }}
+                        </flux:sidebar.item>
+                    @endcanany
                 </flux:sidebar.group>
 
                 @canany([
