@@ -31,7 +31,18 @@ class MatrixSistemExport
         'SUDAH AKAD' => ['akad', 'DATA KONSUMEN SUDAH AKAD', null, 'berlot', 4],
     ];
 
-    private const UANG = ['ajb_notaris', 'total_harga_jual', 'kpr', 'bba', 'sbum', 'total_um', 'akumulasi_um', 'sisa_um'];
+    private const UANG = ['ajb_notaris', 'total_harga_jual', 'kpr', 'bba', 'sbum', 'total_um', 'akumulasi_um', 'sisa_um', 'biaya_tambahan', 'bt_masuk'];
+
+    /**
+     * Kolom yang tidak ada di berkas Matrix Admin KPR, ditambahkan sesudah Keterangan
+     * (16–17 Des 2026). % dan Sisa di berkas ini dihitung dari UM + biaya tambahan.
+     */
+    private const TAMBAHAN = [
+        'sumber' => 'SUMBER LEAD',
+        'promo' => 'PROMO',
+        'biaya_tambahan' => 'BIAYA TAMBAHAN',
+        'bt_masuk' => 'BIAYA TAMBAHAN MASUK',
+    ];
 
     private const TANGGAL = ['tanggal', 'tgl_bayar_terakhir', 'bm', 'wcr', 'sp3k', 'exp_sp3k', 'lpa', 'rencana_akad'];
 
@@ -52,11 +63,12 @@ class MatrixSistemExport
 
         foreach (self::SHEET as $nama => [$kategori, $judul, $kisaran, $peta, $barisAwal]) {
             $sheet = $buku->createSheet()->setTitle($nama);
-            $kolom = $peta === 'non_lot' ? MatrixImportService::KOLOM_NON_LOT : MatrixImportService::KOLOM_BERLOT;
+            $kolom = ($peta === 'non_lot' ? MatrixImportService::KOLOM_NON_LOT : MatrixImportService::KOLOM_BERLOT)
+                + self::kolomTambahan($peta);
 
             $this->kepala($sheet, $nama, $judul, $kisaran);
             $this->isi($sheet, $unit->where('kategori', $kategori), $kolom, $peta, $barisAwal);
-            $this->rapikan($sheet);
+            $this->rapikan($sheet, $peta);
         }
 
         $buku->setActiveSheetIndex(0);
@@ -167,6 +179,9 @@ class MatrixSistemExport
                 'J' => 'LOT', 'K' => 'SUB-CONT', 'L' => 'PROGRES', 'M' => 'AJB NOTARIS', 'N' => 'TOTAL HARGA JUAL', 'O' => 'KPR', 'P' => 'SBUM',
                 'Q' => 'UANG MUKA', 'U' => 'TARGET MASUK UM', 'V' => 'ADMIN KPR', 'AB' => 'KODE BANK', 'AE' => 'LEGAL', 'AH' => 'TEKNIK',
                 'AL' => 'SIKUMBANG', 'AM' => 'KTP', 'AN' => 'KETERANGAN'];
+        foreach (self::kolomTambahan($peta) as $field => $huruf) {
+            $atas[$huruf] = self::TAMBAHAN[$field];
+        }
 
         $bawah = ['G' => 'LB', 'H' => 'LT', 'V' => 'BM', 'W' => 'WCR', 'X' => 'SP3K', 'Y' => 'EXP SP3K', 'Z' => 'LPA', 'AA' => 'RENCANA AKAD',
             'AB' => 'KO', 'AC' => 'FL', 'AD' => 'TA', 'AE' => 'IMB', 'AF' => 'SLF', 'AG' => 'HGB']
@@ -180,7 +195,7 @@ class MatrixSistemExport
             $sheet->setCellValue($huruf.($r + 1), $teks);
         }
 
-        $akhir = $peta === 'non_lot' ? 'AJ' : 'AN';
+        $akhir = last(self::kolomTambahan($peta));
         $gaya = $sheet->getStyle('A'.$r.':'.$akhir.($r + 1));
         $gaya->getFont()->setBold(true);
         $gaya->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
@@ -188,12 +203,23 @@ class MatrixSistemExport
         $gaya->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
     }
 
-    private function rapikan(Worksheet $sheet): void
+    /** @return array<string, string> field → huruf kolom, mulai tepat sesudah Keterangan. */
+    private static function kolomTambahan(string $peta): array
+    {
+        $huruf = $peta === 'non_lot' ? ['AK', 'AL', 'AM', 'AN'] : ['AO', 'AP', 'AQ', 'AR'];
+
+        return array_combine(array_keys(self::TAMBAHAN), $huruf);
+    }
+
+    private function rapikan(Worksheet $sheet, string $peta): void
     {
         $lebar = ['A' => 5, 'B' => 30, 'C' => 6, 'D' => 5, 'E' => 12, 'F' => 11, 'G' => 5, 'H' => 5, 'I' => 10, 'J' => 5, 'K' => 10, 'L' => 9,
             'M' => 13, 'N' => 13, 'O' => 13, 'P' => 11, 'Q' => 13, 'R' => 11, 'S' => 13, 'T' => 6, 'U' => 13, 'V' => 11, 'W' => 11, 'X' => 11,
             'Y' => 11, 'Z' => 11, 'AA' => 11, 'AB' => 6, 'AC' => 6, 'AD' => 6, 'AE' => 14, 'AF' => 10, 'AG' => 18,
             'AH' => 8, 'AI' => 8, 'AJ' => 24, 'AK' => 8, 'AL' => 10, 'AM' => 10, 'AN' => 24];
+        foreach (array_combine(array_keys(self::TAMBAHAN), [16, 26, 14, 14]) as $field => $l) {
+            $lebar[self::kolomTambahan($peta)[$field]] = $l;
+        }
 
         foreach ($lebar as $huruf => $l) {
             $sheet->getColumnDimension($huruf)->setWidth($l);

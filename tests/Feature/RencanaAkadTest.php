@@ -624,7 +624,7 @@ it('menampilkan unit di view blok berdasarkan bulan dan proyek', function () {
 
     $resp->assertOk()
         ->assertSeeText('AB') // blok
-        ->assertSeeText('Konsumen AB');
+        ->assertSeeText('KONSUMEN AB');
 });
 
 it('menyembunyikan unit di bulan lain di view blok', function () {
@@ -640,7 +640,7 @@ it('menyembunyikan unit di bulan lain di view blok', function () {
     ]));
 
     $resp->assertOk()
-        ->assertDontSeeText('Konsumen CD');
+        ->assertDontSeeText('KONSUMEN CD');
 });
 
 it('menghitung stats jml rumah/sudah akad/belum akad', function () {

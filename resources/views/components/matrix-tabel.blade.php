@@ -56,6 +56,8 @@
                     <x-matrix-th field="seksi">{{ __('Status') }}</x-matrix-th>
                     <x-matrix-th field="progres" kanan>{{ __('Prog%') }}</x-matrix-th>
                     <x-matrix-th field="sales">{{ __('Marketing') }}</x-matrix-th>
+                    <x-matrix-th field="sumber">{{ __('Sumber Lead') }}</x-matrix-th>
+                    <x-matrix-th field="promo">{{ __('Promo') }}</x-matrix-th>
                     <x-matrix-th field="tipe">{{ __('Tipe') }}</x-matrix-th>
                     <x-matrix-th field="lot" kanan>{{ __('Lot') }}</x-matrix-th>
                     @unless ($nonLot)
@@ -67,10 +69,13 @@
                     @if ($nonLot)
                         <x-matrix-th field="bba" kanan>{{ __('BBA') }}</x-matrix-th>
                     @endif
-                    <x-matrix-th field="total_um" kanan>{{ __('Total UM') }}</x-matrix-th>
+                    {{-- UM dan biaya tambahan dijabarkan; % Byr dan Sisa dari keduanya (17 Des 2026). --}}
+                    <x-matrix-th field="total_um" kanan>{{ __('UM') }}</x-matrix-th>
+                    <x-matrix-th field="biaya_tambahan" kanan>{{ __('Biaya Tambahan') }}</x-matrix-th>
                     <x-matrix-th field="akumulasi_um" kanan>{{ __('UM Masuk') }}</x-matrix-th>
+                    <x-matrix-th field="bt_masuk" kanan>{{ __('BT Masuk') }}</x-matrix-th>
                     <x-matrix-th field="persen_um" kanan>{{ __('% Byr') }}</x-matrix-th>
-                    <x-matrix-th field="sisa_um" kanan>{{ __('Sisa UM') }}</x-matrix-th>
+                    <x-matrix-th field="sisa_um" kanan>{{ __('Sisa') }}</x-matrix-th>
                     <x-matrix-th field="bm">BM</x-matrix-th>
                     <x-matrix-th field="wcr">WCR</x-matrix-th>
                     <x-matrix-th field="sp3k">SP3K</x-matrix-th>
@@ -95,7 +100,7 @@
                     @php
                         $persen = $u->persen_um === null ? null : (float) $u->persen_um * 100;
                         $bank = collect([$u->bank_ko, $u->bank_fl, $u->bank_ta])->filter()->implode(' / ');
-                        $caraBayar = (float) $u->kpr > 0 ? 'KPR' : ((float) $u->total_harga_jual > 0 ? 'CASH' : '—');
+                        $caraBayar = $u->caraBayar() ?: '—';
                     @endphp
                     <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                         <td class="{{ $tdN }} {{ $bekuTd }} text-zinc-400" style="{{ $kiriNo }}">{{ $i + 1 }}</td>
@@ -112,6 +117,8 @@
                             {{ $u->progres === null ? '—' : rtrim(rtrim(number_format((float) $u->progres, 2, ',', '.'), '0'), ',') }}
                         </td>
                         <td class="{{ $td }}">{{ $teks($u->sales) }}</td>
+                        <td class="{{ $td }}">{{ $teks($u->sumber) }}</td>
+                        <td class="{{ $td }} max-w-56 truncate" title="{{ $u->promo }}">{{ $teks($u->promo) }}</td>
                         <td class="{{ $td }}">{{ $teks($u->tipe) }}</td>
                         <td class="{{ $tdN }}">{{ $teks($u->lot) }}</td>
                         @unless ($nonLot)
@@ -124,7 +131,9 @@
                             <td class="{{ $tdN }}">{{ $rupiah($u->bba) }}</td>
                         @endif
                         <td class="{{ $tdN }}">{{ $rupiah($u->total_um) }}</td>
+                        <td class="{{ $tdN }}">{{ $rupiah($u->biaya_tambahan) }}</td>
                         <td class="{{ $tdN }} text-emerald-700 dark:text-emerald-400">{{ $rupiah($u->akumulasi_um) }}</td>
+                        <td class="{{ $tdN }} text-emerald-700 dark:text-emerald-400">{{ $rupiah($u->bt_masuk) }}</td>
                         <td class="{{ $tdN }}">
                             @if ($persen === null)
                                 —
@@ -134,7 +143,8 @@
                                 </span>
                             @endif
                         </td>
-                        <td class="{{ $tdN }} {{ (float) $u->sisa_um > 0 ? 'text-amber-700 dark:text-amber-400' : '' }}">
+                        <td @class([$tdN, 'text-amber-700 dark:text-amber-400' => (float) $u->sisa_um > 0, 'font-semibold text-rose-600 dark:text-rose-400' => (float) $u->sisa_um < 0])
+                            @if ((float) $u->sisa_um < 0) title="{{ __('Lebih bayar') }}" @endif>
                             {{ $rupiah($u->sisa_um) }}
                         </td>
                         <td class="{{ $td }} font-mono tabular-nums">{{ $tgl($u->bm) }}</td>
@@ -157,7 +167,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="32" class="px-4 py-12 text-center text-sm italic text-zinc-400">
+                        <td colspan="40" class="px-4 py-12 text-center text-sm italic text-zinc-400">
                             {{ __('Tidak ada unit yang cocok dengan filter.') }}
                         </td>
                     </tr>

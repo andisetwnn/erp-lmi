@@ -1097,7 +1097,7 @@ new #[Title('Master Customer')] class extends Component {
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <flux:field>
                             <flux:label>{{ __('Nama Lengkap') }} <span class="ms-1 text-red-500">*</span></flux:label>
-                            <flux:input wire:model="namaLengkap" required />
+                            <flux:input wire:model="namaLengkap" required class:input="uppercase" />
                             <flux:error name="namaLengkap" />
                         </flux:field>
 

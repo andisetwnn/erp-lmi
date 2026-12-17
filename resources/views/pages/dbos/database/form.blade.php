@@ -970,7 +970,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
 
                 <flux:field>
                     <flux:label>{{ __('Nama Lengkap') }} <span class="ms-1 text-red-500">*</span></flux:label>
-                    <flux:input wire:model="namaLengkap" required placeholder="Contoh: Budi Santoso" />
+                    <flux:input wire:model="namaLengkap" required placeholder="Contoh: BUDI SANTOSO" class:input="uppercase" />
                     <flux:error name="namaLengkap" />
                 </flux:field>
 

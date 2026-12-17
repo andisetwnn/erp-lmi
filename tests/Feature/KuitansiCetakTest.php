@@ -61,7 +61,7 @@ it('mencetak isian kuitansi seperti kuitansi kertas', function () {
     $this->actingAs($this->finance)
         ->get(route('marketing.spr.kuitansi', [$this->spr->id, $this->umKedua->id]))
         ->assertOk()
-        ->assertSeeInOrder(['KWITANSI', '00849', 'Telah diterima dari', 'Noerainie', 'Uang Sebanyak', 'SATU JUTA RUPIAH',
+        ->assertSeeInOrder(['KWITANSI', '00849', 'Telah diterima dari', 'NOERAINIE', 'Uang Sebanyak', 'SATU JUTA RUPIAH',
             'Guna Pembayaran', 'UANG MUKA (UM) KE-2', 'Blok', 'AD', 'No', '09', 'No. SPR', '00197', '1.000.000,-'])
         ->assertSee('Bank BTN Cabang Ciputat : 000.4401.3000.09130')
         // Ikon tab aplikasi, bukan ikon bawaan Laravel

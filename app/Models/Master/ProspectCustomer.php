@@ -3,6 +3,7 @@
 namespace App\Models\Master;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -95,6 +96,28 @@ class ProspectCustomer extends Model
         'tanggal_lahir' => 'date',
         'tempat_kerja_menyusul' => 'boolean',
     ];
+
+    /**
+     * Nama konsumen selalu huruf besar (16 Des 2026) supaya seragam di semua laporan.
+     * Dipasang di model, bukan di layar: data masuk dari DBOS, Master Customer, dan
+     * impor — cukup satu jalur lupa untuk membuat daftar nama campur lagi.
+     */
+    protected function namaLengkap(): Attribute
+    {
+        return Attribute::make(
+            set: fn (?string $value) => self::normalNama($value),
+        );
+    }
+
+    /** Spasi dirapikan, lalu huruf besar semua — "Budi  santoso, S.Pd" → "BUDI SANTOSO, S.PD". */
+    public static function normalNama(?string $nama): ?string
+    {
+        if ($nama === null) {
+            return null;
+        }
+
+        return mb_strtoupper(trim((string) preg_replace('/\s+/u', ' ', $nama)), 'UTF-8');
+    }
 
     public function sales(): BelongsTo
     {

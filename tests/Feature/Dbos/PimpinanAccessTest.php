@@ -8,6 +8,7 @@ use App\Models\Master\Proyek;
 use App\Models\Master\Sales;
 use App\Models\Master\SalesGrup;
 use App\Models\Master\SalesTarget;
+use Livewire\Livewire;
 
 function makeProyekTest(string $kode = 'PRY-TEST'): Proyek
 {
@@ -146,8 +147,8 @@ it('scopes prospect index to own grup only', function () {
 
     $response = $this->actingAs($this->pimpinanA, 'sales')->get(route('dbos.pimpinan.prospect.index'));
     $response->assertOk();
-    $response->assertSee('Prospect Anggota A');
-    $response->assertDontSee('Prospect Anggota B');
+    $response->assertSee('PROSPECT ANGGOTA A');
+    $response->assertDontSee('PROSPECT ANGGOTA B');
 });
 
 it('returns 404 when pimpinan tries to view prospect from other grup', function () {
@@ -165,7 +166,7 @@ it('returns 404 when pimpinan tries to view prospect from other grup', function 
 });
 
 it('allows pimpinan to set target for anggota in own grup', function () {
-    \Livewire\Livewire::actingAs($this->pimpinanA, 'sales')
+    Livewire::actingAs($this->pimpinanA, 'sales')
         ->test('pages::dbos.pimpinan.anggota.show', ['id' => $this->anggotaA->id])
         ->set('targetProspect', 25)
         ->set('targetBooking', 8)
@@ -192,7 +193,7 @@ it('reassigns prospect to another sales in same grup with audit log', function (
         'sumber' => 'Walk-in',
     ]);
 
-    \Livewire\Livewire::actingAs($this->pimpinanA, 'sales')
+    Livewire::actingAs($this->pimpinanA, 'sales')
         ->test('pages::dbos.pimpinan.prospect.show', ['id' => $prospect->id])
         ->set('reassignTargetId', $anggotaA2->id)
         ->set('reassignAlasan', 'Anggota A1 sedang cuti panjang')
@@ -218,7 +219,7 @@ it('rejects reassign to sales from different grup', function () {
     ]);
 
     // Pimpinan A coba pindahkan ke anggota B (grup lain)
-    \Livewire\Livewire::actingAs($this->pimpinanA, 'sales')
+    Livewire::actingAs($this->pimpinanA, 'sales')
         ->test('pages::dbos.pimpinan.prospect.show', ['id' => $prospect->id])
         ->set('reassignTargetId', $this->anggotaB->id)
         ->set('reassignAlasan', 'Attempt cross-grup')
@@ -230,7 +231,7 @@ it('rejects reassign to sales from different grup', function () {
 });
 
 it('logs pimpinan activity when setting target', function () {
-    \Livewire\Livewire::actingAs($this->pimpinanA, 'sales')
+    Livewire::actingAs($this->pimpinanA, 'sales')
         ->test('pages::dbos.pimpinan.anggota.show', ['id' => $this->anggotaA->id])
         ->set('targetProspect', 20)
         ->set('targetBooking', 5)
@@ -256,7 +257,7 @@ it('logs pimpinan activity when reassigning prospect', function () {
         'sumber' => 'Walk-in',
     ]);
 
-    \Livewire\Livewire::actingAs($this->pimpinanA, 'sales')
+    Livewire::actingAs($this->pimpinanA, 'sales')
         ->test('pages::dbos.pimpinan.prospect.show', ['id' => $prospect->id])
         ->set('reassignTargetId', $anggotaA2->id)
         ->set('reassignAlasan', 'Test reassign')
@@ -267,12 +268,12 @@ it('logs pimpinan activity when reassigning prospect', function () {
         ->first();
 
     expect($log)->not->toBeNull()
-        ->and($log->subject)->toBe('Customer A')
+        ->and($log->subject)->toBe('CUSTOMER A')
         ->and($log->meta['to'])->toBe('Anggota A2');
 });
 
 it('allows pimpinan to dismiss a notification', function () {
-    \Livewire\Livewire::actingAs($this->pimpinanA, 'sales')
+    Livewire::actingAs($this->pimpinanA, 'sales')
         ->test('pages::dbos.pimpinan.home')
         ->call('dismissNotif', 'hot-stagnan');
 
@@ -298,7 +299,7 @@ it('records last_login_at on DBOS login', function () {
     // Anggota dengan password sebelum login
     expect($this->anggotaA->last_login_at)->toBeNull();
 
-    \Livewire\Livewire::test('pages::dbos.login')
+    Livewire::test('pages::dbos.login')
         ->set('dbos_username', $this->anggotaA->dbos_username)
         ->set('password', 'rahasia123')
         ->call('login');

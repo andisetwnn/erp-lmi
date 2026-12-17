@@ -54,6 +54,24 @@ new #[Title('Laporan Matrix')] class extends Component
     #[Url(as: 'sales')]
     public string $sales = '';
 
+    /** Sumber lead konsumen (16 Des 2026) — seperti Sales, ikut tab dan rentang progres. */
+    #[Url(as: 'sumber')]
+    public string $sumber = '';
+
+    /** KPR | CASH */
+    #[Url(as: 'bayar')]
+    public string $caraBayar = '';
+
+    /** Kode bank KPR dari Pemberkasan. */
+    #[Url(as: 'bank')]
+    public string $bank = '';
+
+    /** Nama promo SPR; "-" = tanpa promo. */
+    #[Url(as: 'promo')]
+    public string $promo = '';
+
+    public const TANPA_PROMO = '-';
+
     /** Rentang progres bawaan tiap tab — sama dengan laporan Matrix unggahan. */
     public const BAWAAN_PERSEN = [
         'mikro' => ['80', '100'],
@@ -64,8 +82,8 @@ new #[Title('Laporan Matrix')] class extends Component
 
     /** Kolom yang boleh diurutkan; nilai `sort` di alamat halaman di luar daftar ini diabaikan. */
     private const KOLOM_URUT = [
-        'nama', 'unit', 'seksi', 'progres', 'sales', 'tipe', 'lot', 'subcon', 'tanggal',
-        'total_harga_jual', 'total_um', 'akumulasi_um', 'persen_um', 'sisa_um',
+        'nama', 'unit', 'seksi', 'progres', 'sales', 'sumber', 'tipe', 'lot', 'subcon', 'tanggal',
+        'total_harga_jual', 'total_um', 'biaya_tambahan', 'akumulasi_um', 'bt_masuk', 'persen_um', 'sisa_um', 'promo',
         'bm', 'wcr', 'sp3k', 'exp_sp3k', 'lpa', 'rencana_akad',
     ];
 
@@ -106,7 +124,52 @@ new #[Title('Laporan Matrix')] class extends Component
 
     public function bersihkan(): void
     {
-        $this->reset('search', 'seksi', 'progMin', 'progMax', 'blok', 'tipe', 'sales');
+        $this->reset('search', 'seksi', 'progMin', 'progMax', 'blok', 'tipe', 'sales', 'sumber', 'caraBayar', 'bank', 'promo');
+    }
+
+    /** Hapus satu filter dari label "Aktif"; rentang progres kembali ke bawaan tab. */
+    public function hapusFilter(string $nama): void
+    {
+        match ($nama) {
+            'progres' => $this->pasangBawaanPersen(),
+            'seksi', 'sales', 'sumber', 'promo', 'blok', 'tipe', 'caraBayar', 'bank' => $this->reset($nama),
+            default => null,
+        };
+    }
+
+    private function progresDiubah(): bool
+    {
+        [$min, $maks] = self::BAWAAN_PERSEN[$this->tab] ?? ['', ''];
+
+        return $this->pakaiFilterPersen() && ($this->progMin !== $min || $this->progMax !== $maks);
+    }
+
+    /** Filter di panel "Filter lainnya" yang sedang dipakai — angka di tombolnya. */
+    public function jumlahFilterLain(): int
+    {
+        return count(array_filter([$this->sales !== '', $this->sumber !== '', $this->promo !== '', $this->blok !== '', $this->tipe !== '', $this->caraBayar !== '', $this->bank !== '']));
+    }
+
+    /**
+     * Filter yang sedang dipakai, untuk label "Aktif" yang bisa dihapus satu per satu.
+     *
+     * @return list<array{nama: string, label: string}>
+     */
+    public function filterAktif(): array
+    {
+        $progres = ($this->progMin === '' ? '0' : $this->progMin).'–'.($this->progMax === '' ? '100' : $this->progMax).'%';
+
+        return array_values(array_filter([
+            $this->seksi !== '' ? ['nama' => 'seksi', 'label' => __('Status').': '.$this->seksi] : null,
+            $this->sales !== '' ? ['nama' => 'sales', 'label' => __('Sales').': '.$this->sales] : null,
+            $this->sumber !== '' ? ['nama' => 'sumber', 'label' => __('Sumber').': '.$this->sumber] : null,
+            $this->promo !== '' ? ['nama' => 'promo', 'label' => __('Promo').': '.($this->promo === self::TANPA_PROMO ? __('Tanpa promo') : $this->promo)] : null,
+            $this->progresDiubah() ? ['nama' => 'progres', 'label' => __('Progres').': '.$progres] : null,
+            $this->blok !== '' ? ['nama' => 'blok', 'label' => __('Blok').': '.$this->blok] : null,
+            $this->tipe !== '' ? ['nama' => 'tipe', 'label' => __('Tipe').': '.$this->tipe] : null,
+            $this->caraBayar !== '' ? ['nama' => 'caraBayar', 'label' => __('Cara Bayar').': '.$this->caraBayar] : null,
+            $this->bank !== '' ? ['nama' => 'bank', 'label' => __('Bank').': '.$this->bank] : null,
+        ]));
     }
 
     public function pakaiSeksi(string $seksi): void
@@ -175,7 +238,8 @@ new #[Title('Laporan Matrix')] class extends Component
     public function adaFilter(): bool
     {
         return $this->search !== '' || $this->seksi !== '' || $this->progMin !== ''
-            || $this->progMax !== '' || $this->blok !== '' || $this->tipe !== '' || $this->sales !== '';
+            || $this->progMax !== '' || $this->blok !== '' || $this->tipe !== '' || $this->sales !== ''
+            || $this->sumber !== '' || $this->caraBayar !== '' || $this->bank !== '' || $this->promo !== '';
     }
 
     /** @return Collection<int, MatrixUnit> */
@@ -206,6 +270,12 @@ new #[Title('Laporan Matrix')] class extends Component
             ->when($this->blok !== '', fn ($c) => $c->where('blok', $this->blok))
             ->when($this->tipe !== '', fn ($c) => $c->where('tipe', $this->tipe))
             ->when($this->sales !== '', fn ($c) => $c->where('sales', $this->sales))
+            ->when($this->sumber !== '', fn ($c) => $c->where('sumber', $this->sumber))
+            ->when($this->promo !== '', fn ($c) => $this->promo === self::TANPA_PROMO
+                ? $c->filter(fn (MatrixUnit $u) => blank($u->promo))
+                : $c->where('promo', $this->promo))
+            ->when($this->caraBayar !== '', fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->caraBayar() === $this->caraBayar))
+            ->when($this->bank !== '', fn ($c) => $c->where('bank_ko', $this->bank))
             ->when($saringPersen, fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->progres !== null
                 ? (float) $u->progres >= $min && (float) $u->progres <= $maks
                 // Unit tanpa angka progres dinilai dari kisaran sheet-nya, seperti laporan unggahan.
@@ -247,6 +317,9 @@ new #[Title('Laporan Matrix')] class extends Component
             'daftarTipe' => $dariKategori->pluck('tipe')->filter()->unique()->sort()->values()->all(),
             // Dari semua tab, supaya pilihan sales tetap berlaku saat pindah tab.
             'daftarSales' => $this->semua()->pluck('sales')->filter()->unique()->sort()->values()->all(),
+            'daftarSumber' => $this->semua()->pluck('sumber')->filter()->unique()->sort()->values()->all(),
+            'daftarPromo' => $this->semua()->pluck('promo')->filter()->unique()->sort()->values()->all(),
+            'daftarBank' => $this->semua()->pluck('bank_ko')->filter()->unique()->sort()->values()->all(),
             'progresTeknik' => ProgresTeknikUnggahan::terakhir($this->proyekId),
             'unggahanMatrix' => MatrixImport::terakhir(),
         ];
@@ -373,29 +446,77 @@ new #[Title('Laporan Matrix')] class extends Component
             </div>
 
             {{-- ===== FILTER ===== --}}
-            <div class="mb-4 flex flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+            {{-- Utama: Status dan rentang progres. Sisanya di "Filter lainnya" supaya tidak ramai.
+                 Filter yang sedang dipakai tampil sebagai label "Aktif" yang bisa dihapus satu-satu. --}}
+            @php
+                $jumlahLain = $this->jumlahFilterLain();
+                $aktif = $this->filterAktif();
+            @endphp
+            <div x-data="{ lainnya: @js($jumlahLain > 0) }"
+                 class="mb-4 flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                     <div class="flex-1">
                         <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass"
                                     :placeholder="__('Cari nama konsumen atau unit, mis. CD-20…')" />
                     </div>
-                    @if ($this->adaFilter())
-                        <flux:button variant="subtle" icon="x-mark" wire:click="bersihkan">{{ __('Bersihkan') }}</flux:button>
-                    @endif
+                    <div class="flex items-center gap-2">
+                        <flux:button icon="adjustments-horizontal" x-on:click="lainnya = ! lainnya">
+                            {{ __('Filter lainnya') }}
+                            @if ($jumlahLain > 0)
+                                <flux:badge size="sm" color="cyan">{{ $jumlahLain }}</flux:badge>
+                            @endif
+                        </flux:button>
+                        @if ($this->adaFilter())
+                            <flux:button variant="subtle" icon="x-mark" wire:click="bersihkan">{{ __('Bersihkan') }}</flux:button>
+                        @endif
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <div class="col-span-2 sm:col-span-1">
+                        <flux:select wire:model.live="seksi" :label="__('Status')">
+                            <flux:select.option value="">{{ __('Semua status') }}</flux:select.option>
+                            @foreach ($tahapTampil as $s)
+                                <flux:select.option :value="$s">{{ $s }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
+                    </div>
+
                     @if ($this->pakaiFilterPersen())
                         <flux:input type="number" min="0" max="100" wire:model.live.debounce.500ms="progMin"
                                     :label="__('Prog min %')" placeholder="0" />
                         <flux:input type="number" min="0" max="100" wire:model.live.debounce.500ms="progMax"
                                     :label="__('Prog maks %')" placeholder="100" />
                     @endif
+                </div>
 
+                @if ($this->pakaiFilterPersen())
+                    <p class="text-[11px] text-zinc-500">
+                        {{ __('Bawaan') }} <b>{{ __('Mikro') }} 80–100%</b> ·
+                        <b>{{ __('Makro') }} 0–70%</b>. {{ __('Kosongkan = semua unit.') }}
+                    </p>
+                @endif
+
+                <div x-show="lainnya" x-cloak class="grid grid-cols-2 gap-3 border-t border-zinc-100 pt-3 sm:grid-cols-3 lg:grid-cols-4 dark:border-zinc-800">
                     <flux:select wire:model.live="sales" :label="__('Sales')">
                         <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
                         @foreach ($daftarSales as $s)
                             <flux:select.option :value="$s">{{ $s }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    <flux:select wire:model.live="sumber" :label="__('Sumber Lead')">
+                        <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
+                        @foreach ($daftarSumber as $s)
+                            <flux:select.option :value="$s">{{ $s }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    <flux:select wire:model.live="promo" :label="__('Promo')">
+                        <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
+                        <flux:select.option value="-">{{ __('Tanpa promo') }}</flux:select.option>
+                        @foreach ($daftarPromo as $p)
+                            <flux:select.option :value="$p">{{ $p }}</flux:select.option>
                         @endforeach
                     </flux:select>
 
@@ -413,19 +534,30 @@ new #[Title('Laporan Matrix')] class extends Component
                         @endforeach
                     </flux:select>
 
-                    <flux:select wire:model.live="seksi" :label="__('Status')">
-                        <flux:select.option value="">{{ __('Semua status') }}</flux:select.option>
-                        @foreach ($tahapTampil as $s)
-                            <flux:select.option :value="$s">{{ $s }}</flux:select.option>
+                    <flux:select wire:model.live="caraBayar" :label="__('Cara Bayar')">
+                        <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
+                        <flux:select.option value="KPR">KPR</flux:select.option>
+                        <flux:select.option value="CASH">CASH</flux:select.option>
+                    </flux:select>
+
+                    <flux:select wire:model.live="bank" :label="__('Bank')">
+                        <flux:select.option value="">{{ __('Semua') }}</flux:select.option>
+                        @foreach ($daftarBank as $b)
+                            <flux:select.option :value="$b">{{ $b }}</flux:select.option>
                         @endforeach
                     </flux:select>
                 </div>
 
-                @if ($this->pakaiFilterPersen())
-                    <p class="text-[11px] text-zinc-500">
-                        {{ __('Bawaan') }} <b>{{ __('Mikro') }} 80–100%</b> ·
-                        <b>{{ __('Makro') }} 0–70%</b>. {{ __('Kosongkan = semua unit.') }}
-                    </p>
+                @if ($aktif !== [])
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-xs text-zinc-500">{{ __('Aktif:') }}</span>
+                        @foreach ($aktif as $f)
+                            <flux:badge size="sm" wire:key="aktif-{{ $f['nama'] }}">
+                                {{ $f['label'] }}
+                                <flux:badge.close wire:click="hapusFilter('{{ $f['nama'] }}')" />
+                            </flux:badge>
+                        @endforeach
+                    </div>
                 @endif
             </div>
 
@@ -440,6 +572,9 @@ new #[Title('Laporan Matrix')] class extends Component
                     @if ($this->mencariSemuaTab())
                         · {{ __('pencarian mencakup semua tab (Mikro, Makro, Non Lot, Akad)') }}
                     @endif
+                </p>
+                <p class="text-xs text-zinc-500">
+                    {{ __('% Byr dan Sisa dihitung dari UM + biaya tambahan: (UM masuk + BT masuk) ÷ (UM + biaya tambahan). Sisa merah = lebih bayar.') }}
                 </p>
             </div>
 

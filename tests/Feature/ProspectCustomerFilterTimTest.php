@@ -49,9 +49,9 @@ it('menampilkan prospect anggota tim dan ketuanya saja', function () {
         ->test('pages::master.prospect-customer')
         ->assertSee('Tim Agus · Ketua Ketua Agus')
         ->set('filterTim', (string) $this->timA->id)
-        ->assertSee('Prospek Milik Ketua')
-        ->assertSee('Prospek Milik Anggota')
-        ->assertDontSee('Prospek Tim Sebelah');
+        ->assertSee('PROSPEK MILIK KETUA')
+        ->assertSee('PROSPEK MILIK ANGGOTA')
+        ->assertDontSee('PROSPEK TIM SEBELAH');
 });
 
 it('menyempitkan pilihan sales ke anggota tim dan mengosongkan sales dari tim lain', function () {

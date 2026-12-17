@@ -86,7 +86,7 @@ it('mengisi export Pindah Kavling dengan transaksi pindah', function () {
         ->and($export->title())->toBe('Pindah Kavling')
         ->and($baris)->toHaveCount(1)
         ->and($baris[0][2])->toBe('Pindah')
-        ->and($baris[0][3])->toBe('Konsumen PINDAH')
+        ->and($baris[0][3])->toBe('KONSUMEN PINDAH')
         ->and($baris[0][4])->toBe($lama->rumah->kode_unit)
         ->and($baris[0][5])->toBe($tujuan->kode_unit)
         ->and($baris[0][11])->toBe('dekat jalan utama');

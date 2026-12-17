@@ -78,7 +78,7 @@ it('mencetak surat pernyataan dan SPR Lembar Kedua dalam satu cetakan dua lembar
 it('menulis konsumen sebagai Pihak Pertama dan Pihak Kedua dari master perusahaan di surat pernyataan', function () {
     cetakBt()
         ->assertOk()
-        ->assertSeeInOrder(['Pihak Pertama', 'Konsumen Retaining', 'Dk Sudikampir RT008/001', 'Kebumen', '0812-1390-3458'])
+        ->assertSeeInOrder(['Pihak Pertama', 'KONSUMEN RETAINING', 'Dk Sudikampir RT008/001', 'Kebumen', '0812-1390-3458'])
         ->assertSeeInOrder(['Pihak Kedua', 'PT Delta Cakung Intisejahtera', 'Jl. Raya Penggilingan', '0811-1355-988'])
         ->assertSeeInOrder(['tipe 30/60', 'Grha Aryana', 'pekerjaan retaining wall', 'DB-11', 'Rp 17.000.000,-'])
         ->assertSee('Bogor, ', false)
@@ -92,7 +92,7 @@ it('menulis SPR Lembar Kedua dengan biaya tambahan dibagi empat angsuran bertang
 
     cetakBt()
         ->assertOk()
-        ->assertSeeInOrder(['SPR LEMBAR KEDUA', 'JADWAL (TERMIN) PEMBAYARAN', 'DB-11', 'Konsumen Retaining'])
+        ->assertSeeInOrder(['SPR LEMBAR KEDUA', 'JADWAL (TERMIN) PEMBAYARAN', 'DB-11', 'KONSUMEN RETAINING'])
         ->assertSeeInOrder(['Biaya pekerjaan retaining wall', 'Rp 17.000.000,-'])
         ->assertSeeInOrder([
             '18/09/2026', 'ANGSURAN 1', '4.250.000', '18/10/2026', 'ANGSURAN 2', '4.250.000',

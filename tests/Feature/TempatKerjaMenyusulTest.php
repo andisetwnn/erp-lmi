@@ -222,7 +222,7 @@ it('menampilkan SPR tertahan di dashboard Admin Sales', function () {
     dashboardAdminSales()
         ->assertSee('Perlu Ditindak')
         ->assertSee($this->spr->nomor_display)
-        ->assertSee('Konsumen Menyusul')
+        ->assertSee('KONSUMEN MENYUSUL')
         ->assertSee('Sales Menyusul')
         ->assertSee('Perusahaan, Alamat Kantor')
         ->assertSee('Siap TTD, tertahan data')

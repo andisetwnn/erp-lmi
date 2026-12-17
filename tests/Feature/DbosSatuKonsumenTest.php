@@ -95,14 +95,14 @@ it('menolak NIK yang bukan 16 digit angka', function () {
 it('menyimpan NIK yang diketik dengan spasi sebagai angkanya saja', function () {
     formBaruSk('3201 0000 0000 1234')->call('save')->assertHasNoErrors();
 
-    expect(ProspectCustomer::where('nama_lengkap', 'Konsumen Baru')->value('nik'))->toBe('3201000000001234');
+    expect(ProspectCustomer::where('nama_lengkap', 'KONSUMEN BARU')->value('nik'))->toBe('3201000000001234');
 });
 
 it('menolak NIK yang sudah ada di data sales yang sama', function () {
     prospectSk('Konsumen Lama', '3201000000005555');
 
     formBaruSk('3201000000005555')->call('save')->assertHasErrors('nik')
-        ->assertSee('sudah terdaftar di data Anda atas nama Konsumen Lama');
+        ->assertSee('sudah terdaftar di data Anda atas nama KONSUMEN LAMA');
 
     expect(ProspectCustomer::where('nik', '3201000000005555')->count())->toBe(1);
 });

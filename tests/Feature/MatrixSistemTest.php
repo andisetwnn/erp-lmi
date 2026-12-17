@@ -1,7 +1,9 @@
 <?php
 
 use App\Exports\MatrixSistemExport;
+use App\Models\Master\BiayaTambahanRealisasi;
 use App\Models\Master\Booking;
+use App\Models\Master\PromoPenjualan;
 use App\Models\Master\ProspectCustomer;
 use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
@@ -224,4 +226,132 @@ it('mengunduh Excel bersusunan Matrix yang bisa dibaca ulang pembaca Matrix', fu
         ->and((float) $baca('KONSUMEN SP3K')->progres)->toBe(100.0)
         ->and($baca('KONSUMEN NON LOT')->kategori)->toBe('non_lot')
         ->and($baca('KONSUMEN AKAD')->kategori)->toBe('akad');
+});
+
+it('menampilkan sumber lead konsumen di laporan dan unduhan Excel', function () {
+    $spr = sprMx(unitMx('MS', '1', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN TIKTOK');
+    $spr->prospectCustomer->update(['sumber' => 'TikTok']);
+
+    expect(barisMx()['MS-01']->sumber)->toBe('TikTok');
+
+    Livewire::test('pages::matrix.sistem')
+        ->assertSee('Sumber Lead')
+        ->assertSee('TikTok')
+        ->call('sort', 'sumber')
+        ->assertSet('sortBy', 'sumber')
+        ->assertSee('KONSUMEN TIKTOK');
+
+    $sheet = (new MatrixSistemExport($this->proyek))->spreadsheet()->getSheetByName('MIKRO');
+    $kolomSumber = collect($sheet->rangeToArray('AO1:AO40', null, false, false))->flatten()->filter()->values()->all();
+
+    expect($kolomSumber)->toContain('SUMBER LEAD')->toContain('TikTok');
+});
+
+it('menyaring Sumber Lead, Cara Bayar, dan Bank, dengan label filter aktif yang bisa dihapus', function () {
+    $tiktok = sprMx(unitMx('MF', '1', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN TIKTOK');
+    $tiktok->prospectCustomer->update(['sumber' => 'TikTok']);
+    SprPemberkasan::create(['spr_id' => $tiktok->id, 'bank_kode' => 'CBN']);
+    $tunai = sprMx(unitMx('MF', '2', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN TUNAI', ['jenis_pembayaran' => 'cash', 'nilai_kpr' => 0]);
+    SprPemberkasan::create(['spr_id' => $tunai->id, 'bank_kode' => 'BSN']);
+
+    Livewire::test('pages::matrix.sistem')
+        ->set('sumber', 'TikTok')
+        ->assertSee('KONSUMEN TIKTOK')
+        ->assertDontSee('KONSUMEN TUNAI')
+        ->assertSee('Sumber: TikTok')
+        ->call('hapusFilter', 'sumber')
+        ->assertSet('sumber', '')
+        ->assertSee('KONSUMEN TUNAI')
+        ->set('bank', 'BSN')
+        ->assertSee('KONSUMEN TUNAI')
+        ->assertDontSee('KONSUMEN TIKTOK')
+        ->assertSee('Bank: BSN')
+        ->call('bersihkan')
+        ->set('caraBayar', 'KPR')
+        ->assertSee('KONSUMEN TIKTOK')
+        ->assertDontSee('KONSUMEN TUNAI')
+        ->assertSee('Cara Bayar: KPR');
+});
+
+it('menghitung filter di panel Filter lainnya; rentang progres termasuk filter utama', function () {
+    $halaman = Livewire::test('pages::matrix.sistem');
+
+    expect($halaman->instance()->jumlahFilterLain())->toBe(0)
+        ->and($halaman->instance()->filterAktif())->toBe([]);
+
+    $halaman->set('progMin', '90')->set('caraBayar', 'CASH')->set('sales', 'Sales Matrix');
+
+    expect($halaman->instance()->jumlahFilterLain())->toBe(2)
+        ->and(collect($halaman->instance()->filterAktif())->pluck('label')->all())->toBe(['Sales: Sales Matrix', 'Progres: 90–100%', 'Cara Bayar: CASH']);
+
+    $halaman->call('hapusFilter', 'progres');
+
+    expect($halaman->get('progMin'))->toBe('80')
+        ->and($halaman->instance()->jumlahFilterLain())->toBe(2);
+});
+
+it('menjabarkan UM dan biaya tambahan, lalu menghitung persen dan sisa dari keduanya', function () {
+    // CC-26: UM 15 jt + biaya tambahan 5 jt; konsumen menyetor 18,5 jt seluruhnya sebagai UTJ/UM.
+    $setorUm = sprMx(unitMx('MB', '1', ['lot' => 1, 'progres_fisik' => 100, 'biaya_tambahan' => 5_000_000]), 'KONSUMEN SETOR UM', ['um_net' => 15_000_000]);
+    SprRealisasiPembayaran::create(['spr_id' => $setorUm->id, 'jenis' => 'bf', 'tanggal_bayar' => '2026-09-03', 'jumlah' => 500_000, 'nomor_kwitansi' => 'MB1A']);
+    SprRealisasiPembayaran::create(['spr_id' => $setorUm->id, 'jenis' => 'um', 'tanggal_bayar' => '2026-10-03', 'jumlah' => 18_000_000, 'nomor_kwitansi' => 'MB1B']);
+
+    // DD-05: UM 15 jt + biaya tambahan 14 jt; 19 jt masuk sebagai UM dan 10 jt di buku biaya tambahan.
+    $pas = sprMx(unitMx('MB', '2', ['lot' => 1, 'progres_fisik' => 100, 'biaya_tambahan' => 14_000_000]), 'KONSUMEN PAS', ['um_net' => 15_000_000]);
+    SprRealisasiPembayaran::create(['spr_id' => $pas->id, 'jenis' => 'um', 'tanggal_bayar' => '2026-10-03', 'jumlah' => 19_000_000, 'nomor_kwitansi' => 'MB2A']);
+    BiayaTambahanRealisasi::create(['rumah_id' => $pas->rumah_id, 'spr_id' => $pas->id, 'tanggal_bayar' => '2026-09-02', 'nomor_kuitansi' => 'BT-MB2', 'jumlah' => 10_000_000, 'metode' => 'transfer']);
+
+    $b = barisMx();
+
+    expect($b['MB-01'])->toMatchArray(['total_um' => 15_000_000.0, 'biaya_tambahan' => 5_000_000.0, 'akumulasi_um' => 18_500_000.0, 'bt_masuk' => 0.0])
+        ->and((float) $b['MB-01']->persen_um)->toBe(0.925)
+        ->and((float) $b['MB-01']->sisa_um)->toBe(1_500_000.0)
+        ->and((float) $b['MB-02']->bt_masuk)->toBe(10_000_000.0)
+        ->and((float) $b['MB-02']->persen_um)->toBe(1.0)
+        ->and((float) $b['MB-02']->sisa_um)->toBe(0.0);
+
+    Livewire::test('pages::matrix.sistem')
+        ->assertSee('Biaya Tambahan')
+        ->assertSee('BT Masuk')
+        ->assertSee('93%');
+});
+
+it('menampilkan nama promo yang dipakai SPR di laporan dan Excel', function () {
+    $promo = PromoPenjualan::create([
+        'proyek_id' => $this->proyek->id, 'nama' => 'Promo Gulung Rezeki', 'jenis' => 'um',
+        'berlaku_mulai' => '2026-09-01', 'berlaku_sampai' => '2026-09-30', 'potongan_um' => 1_000_000,
+    ]);
+    sprMx(unitMx('MP', '1', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN PROMO', ['promo_penjualan_id' => $promo->id]);
+
+    expect(barisMx()['MP-01']->promo)->toBe('Promo Gulung Rezeki');
+
+    Livewire::test('pages::matrix.sistem')->assertSee('Promo Gulung Rezeki');
+
+    $sheet = (new MatrixSistemExport($this->proyek))->spreadsheet()->getSheetByName('MIKRO');
+    $kolom = collect($sheet->rangeToArray('AP1:AP40', null, false, false))->flatten()->filter()->values()->all();
+
+    expect($kolom)->toContain('PROMO')->toContain('Promo Gulung Rezeki');
+});
+
+it('menyaring unit menurut promo, termasuk yang tanpa promo', function () {
+    $promo = PromoPenjualan::create([
+        'proyek_id' => $this->proyek->id, 'nama' => 'Promo Gulung Rezeki', 'jenis' => 'um',
+        'berlaku_mulai' => '2026-09-01', 'berlaku_sampai' => '2026-09-30', 'potongan_um' => 1_000_000,
+    ]);
+    sprMx(unitMx('MQ', '1', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN PAKAI PROMO', ['promo_penjualan_id' => $promo->id]);
+    sprMx(unitMx('MQ', '2', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN TANPA PROMO');
+
+    $halaman = Livewire::test('pages::matrix.sistem')
+        ->set('promo', 'Promo Gulung Rezeki')
+        ->assertSee('KONSUMEN PAKAI PROMO')
+        ->assertDontSee('KONSUMEN TANPA PROMO')
+        ->assertSee('Promo: Promo Gulung Rezeki')
+        ->set('promo', '-')
+        ->assertSee('KONSUMEN TANPA PROMO')
+        ->assertDontSee('KONSUMEN PAKAI PROMO')
+        ->assertSee('Promo: Tanpa promo');
+
+    expect($halaman->instance()->jumlahFilterLain())->toBe(1);
+
+    $halaman->call('hapusFilter', 'promo')->assertSet('promo', '')->assertSee('KONSUMEN PAKAI PROMO');
 });

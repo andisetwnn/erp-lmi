@@ -78,3 +78,6 @@ document.addEventListener('livewire:init', () => {
     });
 });
 </script>
+
+{{-- Elemen ber-x-cloak disembunyikan sampai Alpine siap, supaya panel lipat tidak sempat terbuka sekejap. --}}
+<style>[x-cloak] { display: none !important; }</style>

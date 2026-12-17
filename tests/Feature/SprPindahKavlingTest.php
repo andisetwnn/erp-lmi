@@ -204,7 +204,7 @@ it('menampilkan pemilih SPR yang bisa dicari di halaman pindah kavling', functio
     $html = Livewire::test('pages::marketing.spr-pindah-list')->html();
 
     expect($html)->toContain('pilihCariCmp')
-        ->and($html)->toContain('Konsumen H');
+        ->and($html)->toContain('KONSUMEN H');
 });
 
 it('menampilkan pemilih SPR yang bisa dicari di halaman pembatalan', function () {
@@ -221,7 +221,7 @@ it('menampilkan pemilih SPR yang bisa dicari di halaman pembatalan', function ()
         ->html();
 
     expect($html)->toContain('pilihCariCmp')
-        ->and($html)->toContain('Konsumen I');
+        ->and($html)->toContain('KONSUMEN I');
 });
 
 it('membawa harga konsumen ke unit tujuan yang lebih murah', function () {

@@ -93,6 +93,7 @@ it('tidak menyisakan label unit yang dirakit tangan di kode', function () {
         'app/Models/Master/Rumah.php',                    // accessor-nya sendiri
         'app/Console/Commands/Master/ImportStockKavling.php',
         'app/Services/MatrixSinkronTeknik.php',
+        'app/Services/ProgresTeknikService.php',         // mencocokkan unit di Excel Teknik ke Data Rumah
         'app/Models/Matrix/MatrixUnit.php',
         'resources/views/pages/master/rumah.blade.php',   // pratinjau buat-massal, padding sendiri
         // Pemetaan siteplan menyusun labelnya di sisi peramban dari JSON,

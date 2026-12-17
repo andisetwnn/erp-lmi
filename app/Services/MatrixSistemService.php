@@ -42,10 +42,12 @@ class MatrixSistemService
             'subcon:id,nama',
             'sertifikat:id,rumah_id,nib,pbg_nomor',
             'sprAktif',
-            'sprAktif.prospectCustomer:id,nama_lengkap',
+            'sprAktif.prospectCustomer:id,nama_lengkap,sumber',
             'sprAktif.sales:id,nama',
             'sprAktif.pemberkasan',
             'sprAktif.realisasiPembayaran',
+            'sprAktif.promoPenjualan:id,nama',
+            'biayaTambahanRealisasi',
         ])
             ->where('proyek_id', $proyekId)
             ->get()
@@ -69,6 +71,12 @@ class MatrixSistemService
         $umTarget = $spr ? $spr->umKonsumen() : 0.0;
         $bayar = $spr?->realisasiPembayaran->whereIn('jenis', ['bf', 'um']);
         $umMasuk = (float) ($bayar?->sum('jumlah') ?? 0);
+        // Biaya tambahan unit ikut dijabarkan (17 Des 2026): % dan sisa dihitung dari UM + biaya
+        // tambahan, supaya biaya tambahan yang disetor bersama UM tidak terbaca sebagai lebih bayar.
+        $btNominal = $spr ? (float) $r->biaya_tambahan : 0.0;
+        $btMasuk = $spr ? (float) $r->biayaTambahanRealisasi->where('is_refunded', false)->sum('jumlah') : 0.0;
+        $kewajiban = $umTarget + $btNominal;
+        $masuk = $umMasuk + $btMasuk;
 
         return new MatrixUnit([
             'kategori' => $this->kategori($r, $spr),
@@ -77,6 +85,8 @@ class MatrixSistemService
             'blok' => $r->blok,
             'nomor_unit' => str_pad((string) (int) $r->nomor_unit, 2, '0', STR_PAD_LEFT),
             'sales' => $spr?->sales?->nama,
+            'sumber' => $spr?->prospectCustomer?->sumber,
+            'promo' => $spr?->promoPenjualan?->nama,
             'tanggal' => $spr?->tanggal_spr,
             'luas_bangunan' => $tipe?->luas_bangunan,
             'luas_tanah' => $tipe?->luas_tanah,
@@ -88,10 +98,12 @@ class MatrixSistemService
             'kpr' => (float) ($spr?->nilai_kpr ?? 0),
             'sbum' => (float) ($spr?->sbum ?? 0),
             'total_um' => $umTarget,
+            'biaya_tambahan' => $btNominal,
+            'bt_masuk' => $btMasuk,
             'tgl_bayar_terakhir' => $bayar?->max('tanggal_bayar'),
             'akumulasi_um' => $umMasuk,
-            'persen_um' => $umTarget > 0 ? round($umMasuk / $umTarget, 4) : null,
-            'sisa_um' => $spr ? $umTarget - $umMasuk : 0,
+            'persen_um' => $kewajiban > 0 ? round($masuk / $kewajiban, 4) : null,
+            'sisa_um' => $spr ? $kewajiban - $masuk : 0,
             'bm' => $p?->bm_tanggal,
             'wcr' => $p?->wcr_tanggal,
             'sp3k' => $p?->sp3k_tanggal,

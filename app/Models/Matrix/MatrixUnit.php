@@ -77,10 +77,10 @@ class MatrixUnit extends Model
 
     protected $fillable = [
         'matrix_import_id', 'kategori', 'seksi', 'urutan',
-        'nama', 'blok', 'nomor_unit', 'sales', 'tanggal',
+        'nama', 'blok', 'nomor_unit', 'sales', 'sumber', 'promo', 'tanggal',
         'luas_bangunan', 'luas_tanah', 'tipe', 'lot', 'subcon', 'progres',
         'ajb_notaris', 'total_harga_jual', 'kpr', 'bba', 'sbum',
-        'total_um', 'tgl_bayar_terakhir', 'akumulasi_um', 'persen_um', 'sisa_um',
+        'total_um', 'biaya_tambahan', 'bt_masuk', 'tgl_bayar_terakhir', 'akumulasi_um', 'persen_um', 'sisa_um',
         'bm', 'wcr', 'sp3k', 'exp_sp3k', 'lpa', 'rencana_akad',
         'bank_ko', 'bank_fl', 'bank_ta',
         'legal_imb', 'legal_slf', 'legal_hgb',
@@ -129,5 +129,15 @@ class MatrixUnit extends Model
     public function getKodeUnitAttribute(): string
     {
         return trim(($this->blok ?? '').'-'.($this->nomor_unit ?? ''), '-');
+    }
+
+    /** "KPR" bila ada nilai KPR, "CASH" bila dibayar sendiri, kosong untuk unit stok — kolom dan filter Cara Bayar. */
+    public function caraBayar(): string
+    {
+        return match (true) {
+            (float) $this->kpr > 0 => 'KPR',
+            (float) $this->total_harga_jual > 0 => 'CASH',
+            default => '',
+        };
     }
 }

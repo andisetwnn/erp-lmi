@@ -240,6 +240,7 @@
             </flux:toast.group>
         @endpersist
 
+        @include('partials.gulir-tempel')
         @fluxScripts
     </body>
 </html>
