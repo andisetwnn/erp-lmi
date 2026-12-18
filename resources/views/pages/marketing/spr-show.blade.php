@@ -2166,7 +2166,9 @@ new #[Title('Detail SPR')] class extends Component
             <div @class(['mx-auto mt-4 grid max-w-7xl gap-4', 'lg:grid-cols-2' => $adaPinalti && $adaBt])>
                 @if ($adaPinalti)
                     <div class="grid min-w-0">
-                <div class="rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+                {{-- min-w-0: tanpa ini tabel di dalamnya melebarkan kotak melewati layar HP,
+                     dan tombol Tambah Transaksi serta menu ⋯ (Edit/Hapus) terpotong di kanan. --}}
+                <div class="min-w-0 rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
                         <div class="flex items-center gap-2">
                             <flux:icon.receipt-percent class="size-5 text-zinc-500" />
@@ -2195,7 +2197,8 @@ new #[Title('Detail SPR')] class extends Component
                                             <th class="px-3 py-2 text-right font-semibold">{{ __('Jumlah') }}</th>
                                             <th class="px-3 py-2 font-semibold">{{ __('Keterangan') }}</th>
                                             @if ($bolehPinalti)
-                                                <th class="px-3 py-2"></th>
+                                                {{-- Menempel di kanan: di HP tabelnya digeser, menu Edit/Hapus tetap terlihat. --}}
+                                                <th class="sticky right-0 bg-zinc-50 px-3 py-2 dark:bg-zinc-800"></th>
                                             @endif
                                         </tr>
                                     </thead>
@@ -2213,7 +2216,7 @@ new #[Title('Detail SPR')] class extends Component
                                                 <td class="whitespace-nowrap px-3 py-1.5 text-right font-mono font-semibold tabular-nums">{{ $fmt($r->jumlah) }}</td>
                                                 <td class="max-w-xs truncate px-3 py-1.5" title="{{ $r->keterangan }}">{{ $r->keterangan ?: '—' }}</td>
                                                 @if ($bolehPinalti)
-                                                    <td class="whitespace-nowrap px-3 py-1.5 text-right">
+                                                    <td class="sticky right-0 whitespace-nowrap bg-white px-3 py-1.5 text-right dark:bg-zinc-900">
                                                         <flux:dropdown position="bottom" align="end">
                                                             <flux:button size="xs" icon="ellipsis-horizontal" variant="ghost" />
                                                             <flux:menu>
