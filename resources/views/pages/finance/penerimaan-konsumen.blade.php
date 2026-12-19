@@ -212,6 +212,7 @@ new #[Title('Penerimaan Konsumen')] class extends Component
                 'prospectCustomer:id,nama_lengkap,hp,nik',
                 'rumah:id,blok,nomor_unit',
                 'promoPenjualan:id,nama',
+                'daftarPromo.promoPenjualan:id,nama',
             ])->find($this->confirmSprId)
             : null;
 
@@ -444,7 +445,7 @@ new #[Title('Penerimaan Konsumen')] class extends Component
                                 </div>
                                 @if ((float) $confirmSpr->promo_potongan_utj > 0)
                                     <div class="mt-1 rounded bg-fuchsia-100 px-1.5 py-1 text-[11px] text-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-200">
-                                        {{ $confirmSpr->promoPenjualan?->nama }} −Rp {{ number_format((float) $confirmSpr->promo_potongan_utj, 0, ',', '.') }}
+                                        {{ $confirmSpr->namaPromo() }} −Rp {{ number_format((float) $confirmSpr->promo_potongan_utj, 0, ',', '.') }}
                                         <b class="block">{{ __('Seharusnya ditransfer') }} Rp {{ number_format($confirmSpr->utjKonsumen(), 0, ',', '.') }}</b>
                                     </div>
                                 @endif

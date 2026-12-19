@@ -175,10 +175,13 @@ new #[Title('Detail SPR')] class extends Component
 
     public string $promoAlasan = '';
 
+    /** Promo yang akan dilepas — satu SPR bisa membawa lebih dari satu promo. */
+    public ?int $promoLepasId = null;
+
     /**
-     * Promo yang bisa dilampirkan susulan: aktif, di proyek unit ini, dan masa
-     * berlakunya mencakup tanggal UTJ SPR. Karena promo dalam satu proyek tidak
-     * boleh beririsan, isinya paling banyak satu.
+     * Promo yang bisa dilampirkan susulan: aktif, di proyek unit ini, masa
+     * berlakunya mencakup tanggal UTJ SPR, dan belum terpasang di SPR ini. Promo
+     * booking fee tidak ditawarkan bila SPR sudah mendapat potongan booking fee.
      */
     private function promoTersedia()
     {
@@ -188,19 +191,34 @@ new #[Title('Detail SPR')] class extends Component
             return collect();
         }
 
+        $terpasang = $this->spr->daftarPromo->pluck('promo_penjualan_id');
+        $adaPotonganBf = (float) $this->spr->promo_potongan_utj > 0;
+
         return PromoPenjualan::where('proyek_id', $this->spr->rumah->proyek_id)
             ->berlakuPada($tgl)
             ->get()
-            ->filter(fn (PromoPenjualan $p) => $p->mencakup($this->spr->rumah))
+            ->filter(fn (PromoPenjualan $p) => $p->mencakup($this->spr->rumah)
+                && ! $terpasang->contains($p->id)
+                && ! ($adaPotonganBf && $p->jenis !== 'um'))
             ->values();
     }
 
     /** Pilihan di modal promo susulan — hanya dihitung bagi yang berhak. */
     public function getDaftarPromoProperty()
     {
-        return Auth::user()?->can('promo.kelola') && ! $this->spr->promo_penjualan_id
+        return Auth::user()?->can('promo.kelola') && $this->spr->status !== 'cancelled'
             ? $this->promoTersedia()
             : collect();
+    }
+
+    public function bukaLepasPromo(int $promoId): void
+    {
+        abort_unless(Auth::user()?->can('promo.kelola'), 403);
+
+        $this->promoLepasId = $promoId;
+        $this->promoAlasan = '';
+        $this->resetErrorBag();
+        Flux::modal('promo-lepas')->show();
     }
 
     public function bukaPromo(): void
@@ -249,10 +267,11 @@ new #[Title('Detail SPR')] class extends Component
 
         $this->validate(['promoAlasan' => ['required', 'string', 'min:5', 'max:255']], [], ['promoAlasan' => 'alasan']);
 
-        app(PromoPenjualanService::class)->lepas($this->spr, trim($this->promoAlasan), Auth::id());
+        app(PromoPenjualanService::class)->lepas($this->spr, trim($this->promoAlasan), Auth::id(), $this->promoLepasId);
 
         Flux::modal('promo-lepas')->close();
         $this->promoAlasan = '';
+        $this->promoLepasId = null;
         $this->loadSpr($this->spr->id);
         Flux::toast(variant: 'success', text: 'Promo dilepas.');
     }
@@ -275,6 +294,7 @@ new #[Title('Detail SPR')] class extends Component
             'dokumenSignedBy',
             'terminPembayaran',
             'promoPenjualan',
+            'daftarPromo.promoPenjualan',
             'realisasiPembayaran.inputBy',
             'switchedFromSpr.rumah',
             'switchedToSpr.rumah',
@@ -1738,44 +1758,54 @@ new #[Title('Detail SPR')] class extends Component
                                     <dd class="font-mono font-extrabold tabular-nums text-orange-700 dark:text-orange-300">{{ $fmt($spr->um_net) }}</dd>
                                 </div>
 
-                                {{-- PROMO PENJUALAN — ditanggung developer; angka SPR di atas tetap. --}}
-                                @if ($spr->promoPenjualan)
+                                {{-- PROMO PENJUALAN — ditanggung developer; angka SPR di atas tetap.
+                                     Satu SPR bisa membawa lebih dari satu promo (mis. booking fee + diskon UM). --}}
+                                @if ($spr->promo_penjualan_id)
                                     <div class="mt-2 rounded-md border border-fuchsia-200 bg-fuchsia-50 px-2 py-1.5 dark:border-fuchsia-900/50 dark:bg-fuchsia-950/30">
-                                        <div class="flex items-center justify-between gap-2">
-                                            <span class="flex items-center gap-1 font-bold text-fuchsia-800 dark:text-fuchsia-200">
-                                                <flux:icon.ticket class="size-3.5" /> {{ $spr->promoPenjualan->nama }}
-                                            </span>
-                                            @can('promo.kelola')
-                                                <button type="button" class="text-[10px] text-fuchsia-700 underline dark:text-fuchsia-300"
-                                                        x-on:click="$flux.modal('promo-lepas').show()">{{ __('Lepas') }}</button>
-                                            @endcan
-                                        </div>
-                                        {{-- Semua promo disajikan sebagai potongan uang muka; yang
-                                             membedakan hanya dari mana potongannya diambil. --}}
-                                        <div class="flex justify-between"><dt class="text-fuchsia-700 dark:text-fuchsia-300">Potongan uang muka (developer)</dt><dd class="font-mono tabular-nums">− {{ $fmt($spr->totalPromo()) }}</dd></div>
-                                        <div class="flex justify-between border-t border-fuchsia-200 pt-1 font-bold dark:border-fuchsia-900"><dt>UM dibayar konsumen</dt><dd class="font-mono tabular-nums">{{ $fmt($spr->umKonsumen()) }}</dd></div>
+                                        @forelse ($spr->daftarPromo as $dp)
+                                            <div @class(['flex items-center justify-between gap-2', 'mt-1 border-t border-fuchsia-200 pt-1 dark:border-fuchsia-900' => ! $loop->first])>
+                                                <span class="flex min-w-0 items-center gap-1 font-bold text-fuchsia-800 dark:text-fuchsia-200">
+                                                    <flux:icon.ticket class="size-3.5 shrink-0" /> <span class="truncate" title="{{ $dp->promoPenjualan?->nama }}">{{ $dp->promoPenjualan?->nama }}</span>
+                                                </span>
+                                                <span class="flex shrink-0 items-center gap-2">
+                                                    <span class="font-mono tabular-nums text-fuchsia-700 dark:text-fuchsia-300">− {{ $fmt($dp->totalPotongan()) }}</span>
+                                                    @can('promo.kelola')
+                                                        <button type="button" class="text-[10px] text-fuchsia-700 underline dark:text-fuchsia-300"
+                                                                wire:click="bukaLepasPromo({{ $dp->promo_penjualan_id }})">{{ __('Lepas') }}</button>
+                                                    @endcan
+                                                </span>
+                                            </div>
+                                            {{-- Semua promo disajikan sebagai potongan uang muka; yang
+                                                 membedakan hanya dari mana potongannya diambil. --}}
+                                            <p class="text-[10px] text-fuchsia-700 dark:text-fuchsia-300">
+                                                {{ (float) $dp->potongan_utj > 0 ? 'Diambil dari booking fee.' : 'Diambil dari cicilan UM terakhir.' }}
+                                                @if ($dp->alasan)
+                                                    · {{ __('Susulan:') }} {{ $dp->alasan }}
+                                                @endif
+                                            </p>
+                                            @if ($dp->promoPenjualan?->bersyarat() && $dp->syarat_terpenuhi)
+                                                <p class="text-[10px] text-violet-700 dark:text-violet-300">{{ __('Konsumen dinyatakan memenuhi syarat:') }} {{ $dp->promoPenjualan->syarat }}</p>
+                                            @endif
+                                        @empty
+                                            <div class="flex items-center gap-1 font-bold text-fuchsia-800 dark:text-fuchsia-200">
+                                                <flux:icon.ticket class="size-3.5" /> {{ $spr->promoPenjualan?->nama }}
+                                            </div>
+                                        @endforelse
+                                        <div class="mt-1 flex justify-between border-t border-fuchsia-200 pt-1 dark:border-fuchsia-900"><dt class="text-fuchsia-700 dark:text-fuchsia-300">Potongan uang muka (developer)</dt><dd class="font-mono tabular-nums">− {{ $fmt($spr->totalPromo()) }}</dd></div>
+                                        <div class="flex justify-between font-bold"><dt>UM dibayar konsumen</dt><dd class="font-mono tabular-nums">{{ $fmt($spr->umKonsumen()) }}</dd></div>
                                         <div class="flex justify-between text-fuchsia-700 dark:text-fuchsia-300">
                                             <dt>Transfer booking fee <span class="text-[10px]">(UTJ {{ $fmt($spr->utj_nominal) }})</span></dt>
                                             <dd class="font-mono tabular-nums">{{ $fmt($spr->utjKonsumen()) }}</dd>
                                         </div>
-                                        <p class="text-[10px] text-fuchsia-700 dark:text-fuchsia-300">
-                                            {{ (float) $spr->promo_potongan_utj > 0 ? 'Diambil dari booking fee.' : 'Diambil dari cicilan UM terakhir.' }}
-                                        </p>
-                                        @if ($spr->promo_alasan)
-                                            <p class="mt-1 text-[10px] text-fuchsia-700 dark:text-fuchsia-300">{{ __('Susulan:') }} {{ $spr->promo_alasan }}</p>
-                                        @endif
-                                        @if ($spr->promoPenjualan->bersyarat() && $spr->promo_syarat_terpenuhi)
-                                            <p class="mt-1 text-[10px] text-violet-700 dark:text-violet-300">{{ __('Sales menyatakan konsumen memenuhi syarat:') }} {{ $spr->promoPenjualan->syarat }}</p>
-                                        @endif
                                     </div>
-                                @elseif ($this->daftarPromo->isNotEmpty())
-                                    @if ($spr->promo_syarat_terpenuhi === false)
-                                        <p class="mt-2 text-[11px] text-zinc-500">{{ __('Sales menyatakan konsumen tidak memenuhi syarat promo saat SPR dibuat.') }}</p>
-                                    @endif
+                                @elseif ($spr->promo_syarat_terpenuhi === false && $this->daftarPromo->isNotEmpty())
+                                    <p class="mt-2 text-[11px] text-zinc-500">{{ __('Sales menyatakan konsumen tidak memenuhi syarat promo saat SPR dibuat.') }}</p>
+                                @endif
+                                @if ($this->daftarPromo->isNotEmpty())
                                     <button type="button" wire:click="bukaPromo"
                                             class="mt-2 flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-fuchsia-300 px-2 py-1.5 text-fuchsia-700 hover:bg-fuchsia-50 dark:border-fuchsia-800 dark:text-fuchsia-300 dark:hover:bg-fuchsia-950/30">
                                         <flux:icon.ticket class="size-3.5" />
-                                        {{ __('Lampirkan promo yang terlewat') }}
+                                        {{ $spr->promo_penjualan_id ? __('Tambah promo lain') : __('Lampirkan promo yang terlewat') }}
                                     </button>
                                 @endif
                             @endif
@@ -2826,8 +2856,11 @@ new #[Title('Detail SPR')] class extends Component
         <flux:modal name="promo-lepas" class="md:w-lg">
             <form wire:submit="lepasPromo" class="space-y-4">
                 <div>
-                    <flux:heading size="lg">{{ __('Lepas promo?') }}</flux:heading>
-                    <flux:subheading>{{ __('Potongan dikembalikan ke termin terakhir yang belum dibayar.') }}</flux:subheading>
+                    <flux:heading size="lg">
+                        {{ __('Lepas promo') }}
+                        {{ $spr->daftarPromo->firstWhere('promo_penjualan_id', $promoLepasId)?->promoPenjualan?->nama ?? '' }}?
+                    </flux:heading>
+                    <flux:subheading>{{ __('Potongan dikembalikan ke termin terakhir yang belum dibayar. Promo lain di SPR ini tidak berubah.') }}</flux:subheading>
                 </div>
                 <flux:textarea wire:model="promoAlasan" rows="2" :label="__('Alasan')" />
                 <flux:error name="promoAlasan" />

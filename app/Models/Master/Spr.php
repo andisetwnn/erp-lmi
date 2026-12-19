@@ -166,9 +166,33 @@ class Spr extends Model
     ];
 
     // ====== Relations ======
+    /** Promo pertama SPR ini. Seluruh promonya ada di daftarPromo(). */
     public function promoPenjualan(): BelongsTo
     {
         return $this->belongsTo(PromoPenjualan::class);
+    }
+
+    /** Semua promo yang menempel di SPR ini, urut pemasangan. */
+    public function daftarPromo(): HasMany
+    {
+        return $this->hasMany(SprPromo::class)->orderBy('id');
+    }
+
+    /**
+     * Nama semua promo SPR ini, mis. "MENYALA + Unit Ready Akad Desember - 5 jt".
+     * Null kalau tanpa promo.
+     */
+    public function namaPromo(): ?string
+    {
+        if (! $this->promo_penjualan_id) {
+            return null;
+        }
+
+        $nama = $this->daftarPromo->loadMissing('promoPenjualan:id,nama')
+            ->map(fn (SprPromo $p) => $p->promoPenjualan?->nama)
+            ->filter();
+
+        return $nama->isNotEmpty() ? $nama->implode(' + ') : $this->promoPenjualan?->nama;
     }
 
     /**

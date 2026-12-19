@@ -15,11 +15,11 @@
         </div>
 
         @foreach ($daftarPromo['berjalan'] as $promo)
-            @php $sisaHari = (int) $hariIni->diffInDays($promo->berlaku_sampai->copy()->startOfDay()) + 1; @endphp
+            @php $sisaHari = $promo->berlaku_sampai ? (int) $hariIni->diffInDays($promo->berlaku_sampai->copy()->startOfDay()) + 1 : null; @endphp
             <div class="border-t border-fuchsia-100 px-4 py-3 dark:border-fuchsia-900/40">
                 <div class="mb-1 flex items-center justify-between gap-2">
                     <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                        {{ $sisaHari <= 1 ? __('Hari terakhir') : __('Berjalan · sisa :n hari', ['n' => $sisaHari]) }}
+                        {{ match (true) { $sisaHari === null => __('Berjalan'), $sisaHari <= 1 => __('Hari terakhir'), default => __('Berjalan · sisa :n hari', ['n' => $sisaHari]) } }}
                     </span>
                     <span class="truncate text-[11px] text-zinc-500">{{ $promo->proyek?->nama_proyek }}</span>
                 </div>
@@ -32,7 +32,7 @@
                     <div class="mt-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300">{{ __('Khusus untuk:') }} {{ $promo->syarat }}</div>
                 @endif
                 <div class="mt-0.5 text-[11px] text-zinc-500">
-                    {{ __('UTJ') }} {{ $promo->berlaku_mulai->translatedFormat('d M') }} – {{ $promo->berlaku_sampai->translatedFormat('d M Y') }}
+                    {{ __('UTJ') }} {{ $promo->labelMasa() }}
                     @if ($promo->keterangan)
                         · <span class="italic">“{{ $promo->keterangan }}”</span>
                     @endif

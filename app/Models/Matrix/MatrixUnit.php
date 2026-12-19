@@ -140,4 +140,15 @@ class MatrixUnit extends Model
             default => '',
         };
     }
+
+    /**
+     * Nama-nama promo di kolom Promo. Satu SPR bisa membawa lebih dari satu promo,
+     * yang ditulis "A + B" (Spr::namaPromo).
+     *
+     * @return list<string>
+     */
+    public static function pecahPromo(?string $promo): array
+    {
+        return array_values(array_filter(array_map('trim', explode(' + ', (string) $promo))));
+    }
 }

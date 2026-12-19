@@ -13,8 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * Promo Penjualan — ditanggung developer, dikelola Admin Sales.
  *
- * Lihat migrasinya untuk aturan lengkap: satu SPR satu promo, masa berlaku
- * dicocokkan dengan tanggal UTJ, dan tidak boleh beririsan dalam satu proyek.
+ * Masa berlaku dicocokkan dengan tanggal UTJ; tanggal selesai boleh kosong
+ * (berlaku sampai dinonaktifkan). Sejak 19 Des 2026 dua promo boleh berjalan
+ * bersamaan asal unitnya tidak sama, dan satu SPR boleh lebih dari satu promo
+ * (lihat SprPromo).
  */
 class PromoPenjualan extends Model
 {
@@ -72,9 +74,18 @@ class PromoPenjualan extends Model
         return $this->hasMany(PromoPenjualanTingkat::class)->orderBy('dari');
     }
 
-    public function spr(): HasMany
+    /** SPR yang mendapat promo ini; potongan promo ini saja ada di pivot. */
+    public function spr(): BelongsToMany
     {
-        return $this->hasMany(Spr::class);
+        return $this->belongsToMany(Spr::class, 'spr_promo')
+            ->withPivot(['potongan_utj', 'potongan_um', 'alasan'])
+            ->withTimestamps();
+    }
+
+    /** Baris pemakaian promo ini di SPR — untuk menjumlahkan potongannya. */
+    public function pemakaian(): HasMany
+    {
+        return $this->hasMany(SprPromo::class);
     }
 
     public function createdBy(): BelongsTo
@@ -89,7 +100,21 @@ class PromoPenjualan extends Model
 
         return $q->where('is_aktif', true)
             ->whereDate('berlaku_mulai', '<=', $tgl)
-            ->whereDate('berlaku_sampai', '>=', $tgl);
+            ->where(fn ($s) => $s->whereNull('berlaku_sampai')->orWhereDate('berlaku_sampai', '>=', $tgl));
+    }
+
+    /** Tanggal itu masuk masa berlaku promo ini (tanpa melihat aktif/tidaknya). */
+    public function mencakupTanggal(CarbonInterface $tanggal): bool
+    {
+        return $tanggal->gte($this->berlaku_mulai->copy()->startOfDay())
+            && ($this->berlaku_sampai === null || $tanggal->lte($this->berlaku_sampai->copy()->endOfDay()));
+    }
+
+    /** "27 Nov 2026 – 31 Des 2026", atau "27 Nov 2026 – sampai dinonaktifkan". */
+    public function labelMasa(string $format = 'd M Y'): string
+    {
+        return $this->berlaku_mulai->translatedFormat($format).' – '
+            .($this->berlaku_sampai?->translatedFormat($format) ?? 'sampai dinonaktifkan');
     }
 
     /** Promo yang hanya untuk konsumen tertentu; sales ditanya saat membuat SPR. */
@@ -145,7 +170,7 @@ class PromoPenjualan extends Model
 
     public function sudahLewat(): bool
     {
-        return $this->berlaku_sampai->lt(now()->startOfDay());
+        return $this->berlaku_sampai !== null && $this->berlaku_sampai->lt(now()->startOfDay());
     }
 
     /** "Berjalan", "Akan datang", "Berakhir", atau "Nonaktif". */

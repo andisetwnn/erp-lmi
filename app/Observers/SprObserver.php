@@ -4,9 +4,32 @@ namespace App\Observers;
 
 use App\Models\Master\Rumah;
 use App\Models\Master\Spr;
+use App\Models\Master\SprPromo;
 
 class SprObserver
 {
+    /**
+     * SPR yang lahir dengan promo (dipasang otomatis di form SPR DBOS) dicatat juga di
+     * daftar promonya, supaya promo susulan berikutnya bisa ditambahkan di sampingnya.
+     */
+    public function created(Spr $spr): void
+    {
+        if (! $spr->promo_penjualan_id) {
+            return;
+        }
+
+        SprPromo::firstOrCreate(
+            ['spr_id' => $spr->id, 'promo_penjualan_id' => $spr->promo_penjualan_id],
+            [
+                'potongan_utj' => (float) $spr->promo_potongan_utj,
+                'potongan_um' => (float) $spr->promo_potongan_um,
+                'syarat_terpenuhi' => $spr->promo_syarat_terpenuhi,
+                'alasan' => $spr->promo_alasan,
+                'oleh_user_id' => $spr->promo_oleh_user_id,
+            ],
+        );
+    }
+
     /**
      * Status SPR yang mengunci unit. Akad adalah kelanjutan dari approved — unit yang
      * sudah akad justru paling tidak boleh muncul sebagai tersedia.

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Master\PromoPenjualan;
 use App\Models\Master\Rumah;
 use App\Models\Master\Spr;
+use App\Models\Master\SprPromo;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -34,7 +35,7 @@ class PromoPenjualanService
         $promo = PromoPenjualan::with(['proyek:id,nama_proyek', 'tingkat'])
             ->withCount('rumah')
             ->where('is_aktif', true)
-            ->whereDate('berlaku_sampai', '>=', $hari)
+            ->where(fn ($q) => $q->whereNull('berlaku_sampai')->orWhereDate('berlaku_sampai', '>=', $hari))
             ->whereDate('berlaku_mulai', '<=', $hari->copy()->addDays($hariKeDepan))
             ->orderBy('berlaku_mulai')
             ->orderBy('id')
@@ -47,20 +48,28 @@ class PromoPenjualanService
     }
 
     /**
-     * Promo aktif lain di proyek yang sama yang masa berlakunya beririsan.
+     * Promo aktif lain di proyek yang sama yang masa berlakunya beririsan DAN
+     * memakai unit yang sama. Tanggal selesai kosong = berlaku sampai dinonaktifkan.
      *
-     * Larangan beririsan inilah yang menjamin satu tanggal UTJ hanya punya satu
-     * promo — sehingga "satu SPR satu promo" tidak perlu aturan memilih.
+     * Larangan inilah yang menjamin satu unit pada satu tanggal UTJ hanya punya
+     * satu promo otomatis. Sejak 19 Des 2026 dihitung per unit, bukan per proyek:
+     * diskon UM unit ready untuk unit tertentu boleh berjalan bersamaan dengan
+     * promo lain di unit lain.
+     *
+     * @param  list<int>  $rumahIds  unit promo yang diperiksa (abaikan bila $semuaUnit)
      */
-    public function bentrok(int $proyekId, string $mulai, string $sampai, ?int $kecualiId = null): ?PromoPenjualan
+    public function bentrok(int $proyekId, string $mulai, ?string $sampai, ?int $kecualiId = null, bool $semuaUnit = true, array $rumahIds = []): ?PromoPenjualan
     {
         return PromoPenjualan::where('proyek_id', $proyekId)
             ->where('is_aktif', true)
             ->when($kecualiId, fn ($q) => $q->whereKeyNot($kecualiId))
-            ->whereDate('berlaku_mulai', '<=', $sampai)
-            ->whereDate('berlaku_sampai', '>=', $mulai)
+            ->when($sampai, fn ($q) => $q->whereDate('berlaku_mulai', '<=', $sampai))
+            ->where(fn ($q) => $q->whereNull('berlaku_sampai')->orWhereDate('berlaku_sampai', '>=', $mulai))
+            ->with('rumah:id')
             ->orderBy('berlaku_mulai')
-            ->first();
+            ->get()
+            ->first(fn (PromoPenjualan $p) => $semuaUnit || $p->semua_unit
+                || $p->rumah->pluck('id')->intersect($rumahIds)->isNotEmpty());
     }
 
     /**
@@ -179,15 +188,17 @@ class PromoPenjualanService
     /**
      * Simpan promo baru atau ubahan.
      *
-     * @param  array{proyek_id: int, nama: string, jenis: string, berlaku_mulai: string, berlaku_sampai: string, potongan_um?: ?float, booking_fee_tetap?: ?float, dasar_usia?: ?string, semua_unit: bool, keterangan?: ?string, syarat?: ?string}  $data
+     * @param  array{proyek_id: int, nama: string, jenis: string, berlaku_mulai: string, berlaku_sampai: ?string, potongan_um?: ?float, booking_fee_tetap?: ?float, dasar_usia?: ?string, semua_unit: bool, keterangan?: ?string, syarat?: ?string}  $data
      * @param  list<int>  $rumahIds
      * @param  list<array{dari: int, sampai: int, booking_fee: float, label?: ?string}>  $tingkat
      */
     public function simpan(array $data, array $rumahIds, array $tingkat, ?int $userId, ?PromoPenjualan $promo = null): PromoPenjualan
     {
         $galat = [];
+        // Kosong = berlaku sampai promo dinonaktifkan.
+        $data['berlaku_sampai'] = filled($data['berlaku_sampai'] ?? null) ? $data['berlaku_sampai'] : null;
 
-        if ($data['berlaku_sampai'] < $data['berlaku_mulai']) {
+        if ($data['berlaku_sampai'] !== null && $data['berlaku_sampai'] < $data['berlaku_mulai']) {
             $galat['berlaku_sampai'] = 'Tanggal selesai tidak boleh sebelum tanggal mulai.';
         }
 
@@ -227,7 +238,7 @@ class PromoPenjualanService
         if ($promo && $promo->spr()->exists()) {
             $berubah = $promo->jenis !== $data['jenis']
                 || $promo->berlaku_mulai->toDateString() !== $data['berlaku_mulai']
-                || $promo->berlaku_sampai->toDateString() !== $data['berlaku_sampai']
+                || $promo->berlaku_sampai?->toDateString() !== $data['berlaku_sampai']
                 || (float) $promo->potongan_um !== (float) ($data['potongan_um'] ?? $promo->potongan_um)
                 || (float) $promo->booking_fee_tetap !== (float) ($data['booking_fee_tetap'] ?? $promo->booking_fee_tetap);
 
@@ -237,12 +248,11 @@ class PromoPenjualanService
         }
 
         if ($galat === [] && ($data['is_aktif'] ?? true)) {
-            $tabrak = $this->bentrok((int) $data['proyek_id'], $data['berlaku_mulai'], $data['berlaku_sampai'], $promo?->id);
+            $tabrak = $this->bentrok((int) $data['proyek_id'], $data['berlaku_mulai'], $data['berlaku_sampai'], $promo?->id, (bool) $data['semua_unit'], $rumahIds);
 
             if ($tabrak) {
-                $galat['berlaku_mulai'] = 'Bertabrakan dengan '.$tabrak->nama.' ('
-                    .$tabrak->berlaku_mulai->translatedFormat('d M Y').' – '
-                    .$tabrak->berlaku_sampai->translatedFormat('d M Y').'). Dalam satu proyek promo tidak boleh berjalan bersamaan.';
+                $galat['berlaku_mulai'] = 'Bertabrakan dengan '.$tabrak->nama.' ('.$tabrak->labelMasa().'). '
+                    .'Dua promo tidak boleh berjalan bersamaan di unit yang sama.';
             }
         }
 
@@ -286,30 +296,40 @@ class PromoPenjualanService
     }
 
     /**
-     * Lampirkan promo ke SPR yang terlanjur dibuat tanpa promo.
+     * Lampirkan promo susulan ke SPR — juga sebagai promo kedua di samping promo
+     * yang sudah ada (mis. diskon UM unit ready di atas booking fee MENYALA).
      *
      * Potongan UM dikurangkan dari termin cicilan terakhir yang belum dibayar,
      * supaya jadwalnya tetap berjumlah sama dengan UM yang dibayar konsumen.
+     * Dua potongan booking fee tidak bisa digabung, dan promo yang sama tidak
+     * bisa dipasang dua kali.
+     *
+     * @param  bool  $abaikanMasa  hanya untuk pemasangan khusus atas keputusan
+     *                             direksi (tanggal UTJ sebelum promo terbit); tidak ada di layar.
      */
-    public function lampirkan(Spr $spr, PromoPenjualan $promo, string $alasan, ?int $userId): Spr
+    public function lampirkan(Spr $spr, PromoPenjualan $promo, string $alasan, ?int $userId, bool $abaikanMasa = false): Spr
     {
         $spr->loadMissing('rumah', 'prospectCustomer');
+        $this->pastikanTercatat($spr);
         $tanggal = $this->tanggalAcuan($spr);
+        $sudah = SprPromo::where('spr_id', $spr->id)->get();
 
         $tolak = match (true) {
             $spr->status === 'cancelled' => 'SPR sudah dibatalkan.',
-            $spr->promo_penjualan_id !== null => 'SPR ini sudah mendapat promo. Satu SPR hanya satu promo.',
+            $sudah->contains('promo_penjualan_id', $promo->id) => 'Promo '.$promo->nama.' sudah terpasang di SPR ini.',
+            $promo->jenis !== 'um' && $sudah->sum('potongan_utj') > 0 => 'SPR ini sudah mendapat potongan booking fee dari promo lain. Potongan booking fee tidak bisa digabung.',
             ! $spr->rumah || ! $promo->mencakup($spr->rumah) => 'Unit ini tidak termasuk promo '.$promo->nama.'.',
-            ! $tanggal || $tanggal->lt($promo->berlaku_mulai) || $tanggal->gt($promo->berlaku_sampai) => 'Tanggal UTJ SPR ini di luar masa promo '.$promo->nama.'.',
+            ! $abaikanMasa && (! $tanggal || ! $promo->mencakupTanggal($tanggal)) => 'Tanggal UTJ SPR ini di luar masa promo '.$promo->nama.'.',
             default => null,
         };
 
         $hasil = $tolak ? null : $this->hitung(
             $promo->loadMissing('tingkat'),
-            $tanggal,
+            $tanggal ?? now(),
             $spr->prospectCustomer?->tanggal_lahir,
             (float) $spr->utj_nominal,
-            (float) $spr->um_net,
+            // Potongan UM dari promo lain sudah memakai sebagian UM yang dicicil.
+            (float) $spr->um_net - (float) $sudah->sum('potongan_um'),
         );
 
         if (! $tolak && ! $hasil) {
@@ -325,11 +345,20 @@ class PromoPenjualanService
         }
 
         return DB::transaction(function () use ($spr, $promo, $hasil, $alasan, $userId) {
-            $spr->update([
+            Spr::whereKey($spr->id)->lockForUpdate()->first();
+
+            SprPromo::create([
+                'spr_id' => $spr->id,
                 'promo_penjualan_id' => $promo->id,
-                'promo_potongan_utj' => $hasil['potongan_utj'],
-                'promo_potongan_um' => $hasil['potongan_um'],
+                'potongan_utj' => $hasil['potongan_utj'],
+                'potongan_um' => $hasil['potongan_um'],
                 // Admin Sales yang memasang promo bersyarat menilai konsumennya memenuhi syarat.
+                'syarat_terpenuhi' => $promo->bersyarat() ? true : null,
+                'alasan' => $alasan,
+                'oleh_user_id' => $userId,
+            ]);
+
+            $this->rangkum($spr, [
                 'promo_syarat_terpenuhi' => $promo->bersyarat() ? true : $spr->promo_syarat_terpenuhi,
                 'promo_alasan' => $alasan,
                 'promo_oleh_user_id' => $userId,
@@ -338,27 +367,73 @@ class PromoPenjualanService
 
             $this->geserTermin($spr, -$hasil['potongan_um']);
 
-            return $spr->fresh('promoPenjualan');
+            return $spr->fresh(['promoPenjualan', 'daftarPromo.promoPenjualan']);
         });
     }
 
-    /** Lepas promo yang keliru dilampirkan; termin dikembalikan. */
-    public function lepas(Spr $spr, string $alasan, ?int $userId): Spr
+    /**
+     * Lepas promo yang keliru dilampirkan atau syaratnya tidak terpenuhi; termin
+     * dikembalikan. Tanpa $promoId, semua promo SPR ini dilepas.
+     */
+    public function lepas(Spr $spr, string $alasan, ?int $userId, ?int $promoId = null): Spr
     {
-        return DB::transaction(function () use ($spr, $alasan, $userId) {
-            $this->geserTermin($spr, (float) $spr->promo_potongan_um);
+        return DB::transaction(function () use ($spr, $alasan, $userId, $promoId) {
+            Spr::whereKey($spr->id)->lockForUpdate()->first();
+            $this->pastikanTercatat($spr);
 
-            $spr->update([
-                'promo_penjualan_id' => null,
-                'promo_potongan_utj' => 0,
-                'promo_potongan_um' => 0,
+            $baris = SprPromo::where('spr_id', $spr->id)
+                ->when($promoId, fn ($q) => $q->where('promo_penjualan_id', $promoId))
+                ->get();
+
+            $this->geserTermin($spr, (float) $baris->sum('potongan_um'));
+            SprPromo::whereKey($baris->modelKeys())->delete();
+
+            $this->rangkum($spr, [
                 'promo_alasan' => 'Dilepas: '.$alasan,
                 'promo_oleh_user_id' => $userId,
                 'promo_at' => now(),
             ]);
 
-            return $spr->fresh();
+            return $spr->fresh(['promoPenjualan', 'daftarPromo.promoPenjualan']);
         });
+    }
+
+    /**
+     * Kolom promo_* di SPR = ringkasan daftar promonya: promo pertama dan jumlah
+     * potongan semua promo. Hitungan sisa UM, Diskon UM, dan laporan membaca ini.
+     *
+     * @param  array<string, mixed>  $tambahan
+     */
+    private function rangkum(Spr $spr, array $tambahan): void
+    {
+        $baris = SprPromo::where('spr_id', $spr->id)->orderBy('id')->get();
+
+        $spr->update($tambahan + [
+            'promo_penjualan_id' => $baris->first()?->promo_penjualan_id,
+            'promo_potongan_utj' => (float) $baris->sum('potongan_utj'),
+            'promo_potongan_um' => (float) $baris->sum('potongan_um'),
+        ]);
+    }
+
+    /**
+     * SPR berpromo yang belum punya baris di daftar promo (mis. masuk lewat impor
+     * tanpa observer) dicatatkan dulu, supaya promonya tidak hilang saat dirangkum.
+     */
+    private function pastikanTercatat(Spr $spr): void
+    {
+        if (! $spr->promo_penjualan_id || SprPromo::where('spr_id', $spr->id)->exists()) {
+            return;
+        }
+
+        SprPromo::create([
+            'spr_id' => $spr->id,
+            'promo_penjualan_id' => $spr->promo_penjualan_id,
+            'potongan_utj' => (float) $spr->promo_potongan_utj,
+            'potongan_um' => (float) $spr->promo_potongan_um,
+            'syarat_terpenuhi' => $spr->promo_syarat_terpenuhi,
+            'alasan' => $spr->promo_alasan,
+            'oleh_user_id' => $spr->promo_oleh_user_id,
+        ]);
     }
 
     /**

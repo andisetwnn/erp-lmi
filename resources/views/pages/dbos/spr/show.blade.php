@@ -36,6 +36,7 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
             'sales',
             'utjConfirmedBy',
             'promoPenjualan',
+            'daftarPromo.promoPenjualan:id,nama',
         ])
             ->where('sales_id', $salesId)
             ->findOrFail($id);
@@ -366,7 +367,7 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
                     @if ($spr->promoPenjualan)
                         <div class="mt-2 space-y-1 rounded-xl border border-fuchsia-200 bg-fuchsia-50 px-3 py-2 dark:border-fuchsia-900/50 dark:bg-fuchsia-950/30">
                             <div class="flex items-center gap-1.5 font-bold text-fuchsia-800 dark:text-fuchsia-200">
-                                <flux:icon.ticket class="size-3.5" /> {{ $spr->promoPenjualan->nama }}
+                                <flux:icon.ticket class="size-3.5" /> {{ $spr->namaPromo() }}
                             </div>
                             <div class="flex justify-between text-fuchsia-800 dark:text-fuchsia-200"><dt>{{ __('Potongan uang muka (promo)') }}</dt><dd class="tabular-nums">− Rp {{ number_format($spr->totalPromo(), 0, ',', '.') }}</dd></div>
                             <div class="flex justify-between border-t border-fuchsia-200 pt-1 font-bold text-fuchsia-900 dark:border-fuchsia-900 dark:text-fuchsia-100"><dt>{{ __('UM dibayar konsumen') }}</dt><dd class="tabular-nums">Rp {{ number_format($spr->umKonsumen(), 0, ',', '.') }}</dd></div>
@@ -538,7 +539,7 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
                 <div class="flex justify-between"><dt class="text-zinc-500">Nominal</dt><dd class="text-right text-base font-bold tabular-nums text-purple-700 dark:text-purple-300">Rp {{ number_format((float) $spr->utj_nominal, 0, ',', '.') }}</dd></div>
                 @if ((float) $spr->promo_potongan_utj > 0)
                     <div class="flex items-center justify-between rounded-lg bg-fuchsia-50 px-2 py-1.5 dark:bg-fuchsia-950/30">
-                        <dt class="text-fuchsia-800 dark:text-fuchsia-200">{{ __('Transfer booking fee') }} <span class="block text-[10px]">{{ $spr->promoPenjualan?->nama }}</span></dt>
+                        <dt class="text-fuchsia-800 dark:text-fuchsia-200">{{ __('Transfer booking fee') }} <span class="block text-[10px]">{{ $spr->namaPromo() }}</span></dt>
                         <dd class="text-right text-base font-extrabold tabular-nums text-fuchsia-800 dark:text-fuchsia-200">Rp {{ number_format($spr->utjKonsumen(), 0, ',', '.') }}</dd>
                     </div>
                 @endif

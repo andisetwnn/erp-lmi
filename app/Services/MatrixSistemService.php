@@ -47,6 +47,7 @@ class MatrixSistemService
             'sprAktif.pemberkasan',
             'sprAktif.realisasiPembayaran',
             'sprAktif.promoPenjualan:id,nama',
+            'sprAktif.daftarPromo.promoPenjualan:id,nama',
             'biayaTambahanRealisasi',
         ])
             ->where('proyek_id', $proyekId)
@@ -86,7 +87,7 @@ class MatrixSistemService
             'nomor_unit' => str_pad((string) (int) $r->nomor_unit, 2, '0', STR_PAD_LEFT),
             'sales' => $spr?->sales?->nama,
             'sumber' => $spr?->prospectCustomer?->sumber,
-            'promo' => $spr?->promoPenjualan?->nama,
+            'promo' => $spr?->namaPromo(),
             'tanggal' => $spr?->tanggal_spr,
             'luas_bangunan' => $tipe?->luas_bangunan,
             'luas_tanah' => $tipe?->luas_tanah,

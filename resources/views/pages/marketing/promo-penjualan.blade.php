@@ -101,7 +101,8 @@ new #[Title('Promo Penjualan')] class extends Component
 
         $this->resetForm();
         $this->mulai = now()->toDateString();
-        $this->sampai = now()->toDateString();
+        // Kosong = berlaku sampai dinonaktifkan; diisi bila promonya punya tanggal selesai.
+        $this->sampai = "";
         Flux::modal('promo-form')->show();
     }
 
@@ -114,7 +115,7 @@ new #[Title('Promo Penjualan')] class extends Component
         $this->nama = $p->nama;
         $this->jenis = $p->jenis;
         $this->mulai = $p->berlaku_mulai->toDateString();
-        $this->sampai = $p->berlaku_sampai->toDateString();
+        $this->sampai = $p->berlaku_sampai?->toDateString() ?? "";
         $this->potonganUm = $p->potongan_um ? number_format((float) $p->potongan_um, 0, ',', '.') : '';
         $this->bookingFeeTetap = $p->booking_fee_tetap ? number_format((float) $p->booking_fee_tetap, 0, ',', '.') : '';
         $this->dasarUsia = $p->dasar_usia ?? 'usia';
@@ -178,7 +179,7 @@ new #[Title('Promo Penjualan')] class extends Component
             'nama' => ['required', 'string', 'max:150'],
             'jenis' => ['required', 'in:'.implode(',', array_keys(PromoPenjualan::JENIS))],
             'mulai' => ['required', 'date'],
-            'sampai' => ['required', 'date'],
+            'sampai' => ['nullable', 'date'],
             'keterangan' => ['nullable', 'string', 'max:255'],
             'syarat' => ['nullable', 'string', 'max:255'],
         ], [], ['mulai' => 'tanggal mulai UTJ', 'sampai' => 'tanggal selesai UTJ']);
@@ -229,7 +230,7 @@ new #[Title('Promo Penjualan')] class extends Component
         $p = PromoPenjualan::where('proyek_id', $this->proyekId)->findOrFail($id);
 
         // Mengaktifkan kembali harus lolos pemeriksaan bentrok seperti promo baru.
-        if (! $p->is_aktif && $tabrak = $this->svc()->bentrok($p->proyek_id, $p->berlaku_mulai->toDateString(), $p->berlaku_sampai->toDateString(), $p->id)) {
+        if (! $p->is_aktif && $tabrak = $this->svc()->bentrok($p->proyek_id, $p->berlaku_mulai->toDateString(), $p->berlaku_sampai?->toDateString(), $p->id, $p->semua_unit, $p->rumah()->pluck('rumah.id')->all())) {
             Flux::toast(variant: 'warning', text: 'Tidak bisa diaktifkan: bertabrakan dengan '.$tabrak->nama.'.');
 
             return;
@@ -290,8 +291,9 @@ new #[Title('Promo Penjualan')] class extends Component
         $promo = $this->proyekId
             ? PromoPenjualan::where('proyek_id', $this->proyekId)
                 ->withCount(['spr', 'rumah'])
-                ->withSum('spr as total_utj', 'promo_potongan_utj')
-                ->withSum('spr as total_um', 'promo_potongan_um')
+                // Dijumlah per promo: satu SPR bisa membawa lebih dari satu promo.
+                ->withSum('pemakaian as total_utj', 'potongan_utj')
+                ->withSum('pemakaian as total_um', 'potongan_um')
                 ->with('tingkat')
                 ->orderByDesc('berlaku_mulai')
                 ->get()
@@ -372,7 +374,7 @@ new #[Title('Promo Penjualan')] class extends Component
                                         @endif
                                     </td>
                                     <td class="whitespace-nowrap px-3 py-2 tabular-nums">
-                                        {{ $p->berlaku_mulai->translatedFormat('d M Y') }} – {{ $p->berlaku_sampai->translatedFormat('d M Y') }}
+                                        {{ $p->labelMasa() }}
                                     </td>
                                     <td class="px-3 py-2">{{ $p->semua_unit ? __('Semua unit') : $p->rumah_count.' '.__('unit') }}</td>
                                     <td class="px-3 py-2">
@@ -470,6 +472,7 @@ new #[Title('Promo Penjualan')] class extends Component
                     <flux:field>
                         <flux:label>{{ __('Tanggal selesai UTJ') }}</flux:label>
                         <flux:input type="date" wire:model="sampai" :disabled="$promoTerpakai" />
+                        <flux:description>{{ __('Kosongkan bila berlaku sampai promo dinonaktifkan.') }}</flux:description>
                         <flux:error name="sampai" />
                     </flux:field>
                 </div>
@@ -617,14 +620,14 @@ new #[Title('Promo Penjualan')] class extends Component
                                     </td>
                                     <td class="py-1.5 font-mono">{{ $s->rumah?->kode_unit }}</td>
                                     <td class="py-1.5">{{ $s->prospectCustomer?->nama_lengkap }}</td>
-                                    <td class="py-1.5 text-right font-mono tabular-nums">{{ number_format($s->totalPromo(), 0, ',', '.') }}</td>
+                                    <td class="py-1.5 text-right font-mono tabular-nums">{{ number_format((float) $s->pivot->potongan_utj + (float) $s->pivot->potongan_um, 0, ',', '.') }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
                         <tfoot>
                             <tr class="border-t border-zinc-300 font-semibold dark:border-zinc-600">
                                 <td colspan="3" class="py-1.5">{{ __('Total') }}</td>
-                                <td class="py-1.5 text-right font-mono tabular-nums">{{ number_format($rincian->spr->sum(fn ($s) => $s->totalPromo()), 0, ',', '.') }}</td>
+                                <td class="py-1.5 text-right font-mono tabular-nums">{{ number_format($rincian->spr->sum(fn ($s) => (float) $s->pivot->potongan_utj + (float) $s->pivot->potongan_um), 0, ',', '.') }}</td>
                             </tr>
                         </tfoot>
                     </table>

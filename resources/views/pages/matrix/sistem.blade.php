@@ -273,7 +273,8 @@ new #[Title('Laporan Matrix')] class extends Component
             ->when($this->sumber !== '', fn ($c) => $c->where('sumber', $this->sumber))
             ->when($this->promo !== '', fn ($c) => $this->promo === self::TANPA_PROMO
                 ? $c->filter(fn (MatrixUnit $u) => blank($u->promo))
-                : $c->where('promo', $this->promo))
+                // Satu unit bisa membawa lebih dari satu promo ("A + B"): cocok bila salah satunya.
+                : $c->filter(fn (MatrixUnit $u) => in_array($this->promo, MatrixUnit::pecahPromo($u->promo), true)))
             ->when($this->caraBayar !== '', fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->caraBayar() === $this->caraBayar))
             ->when($this->bank !== '', fn ($c) => $c->where('bank_ko', $this->bank))
             ->when($saringPersen, fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->progres !== null
@@ -318,7 +319,7 @@ new #[Title('Laporan Matrix')] class extends Component
             // Dari semua tab, supaya pilihan sales tetap berlaku saat pindah tab.
             'daftarSales' => $this->semua()->pluck('sales')->filter()->unique()->sort()->values()->all(),
             'daftarSumber' => $this->semua()->pluck('sumber')->filter()->unique()->sort()->values()->all(),
-            'daftarPromo' => $this->semua()->pluck('promo')->filter()->unique()->sort()->values()->all(),
+            'daftarPromo' => $this->semua()->flatMap(fn (MatrixUnit $u) => MatrixUnit::pecahPromo($u->promo))->unique()->sort()->values()->all(),
             'daftarBank' => $this->semua()->pluck('bank_ko')->filter()->unique()->sort()->values()->all(),
             'progresTeknik' => ProgresTeknikUnggahan::terakhir($this->proyekId),
             'unggahanMatrix' => MatrixImport::terakhir(),
