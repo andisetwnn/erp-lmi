@@ -128,6 +128,27 @@ it('menampilkan siteplan berwarna dengan jumlah tiap kelompok', function () {
         ->assertSee('1 unit belum ada di peta');
 });
 
+it('menyaring kavling per LOT: jumlah tiap LOT, unit di luar LOT terpilih diredupkan', function () {
+    sprSp(unitSp('1', ['lot' => 5]), 'KONSUMEN AKAD', ['status' => 'akad']);
+    unitSp('2', ['lot' => 5, 'status' => 'available']);
+    unitSp('3', ['lot' => 12, 'status' => 'available']);
+    unitSp('4', ['status' => 'available']);
+
+    $halaman = Livewire::test('pages::siteplan.index');
+    $lot = $halaman->viewData('daftarLot');
+
+    // Urut angka (12 sesudah 5), unit tanpa LOT paling akhir.
+    expect($lot->keys()->all())->toBe([5, 12, 'non'])
+        ->and([$lot[5]['total'], $lot[5]['jumlah']])->toBe([2, ['akad' => 1, 'tersedia' => 1]])
+        ->and($lot[5]['kotak'])->toBe([100.0, 80.0, 200.0, 240.0])
+        ->and($lot['non']['total'])->toBe(1);
+
+    $halaman->assertSeeHtml('data-lot="5"')
+        ->assertSeeHtml('data-lot="non"')
+        ->assertSeeHtml('[data-lot-pilih="5"] .sp-u:not([data-lot="5"])')
+        ->assertSeeInOrder(['Semua', '5', '12', 'Non Lot']);
+});
+
 it('bisa dibuka siapa pun yang bisa membuka Laporan Matrix, dan ada tautannya di Dashboard Direksi', function () {
     $this->get(route('siteplan.index'))->assertOk()->assertSee('Siteplan');
     $this->get(route('dashboard.direksi'))->assertOk()->assertSee(route('siteplan.index'), false);

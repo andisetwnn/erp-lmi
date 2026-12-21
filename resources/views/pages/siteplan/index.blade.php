@@ -56,6 +56,15 @@ new #[Title('Siteplan')] class extends Component
                     'total' => $isi->count(),
                 ])
                 ->filter(fn ($b) => $b['kotak'] !== null),
+            // LOT pembangunan (kolom LOT rumah, sama dengan Laporan Matrix) untuk menyaring
+            // peta; 'non' = unit yang belum masuk LOT, diletakkan paling akhir.
+            'daftarLot' => $unit->groupBy(fn ($u) => $u['lot'] ?? 'non')
+                ->sortKeysUsing(fn ($a, $b) => [$a === 'non', $a] <=> [$b === 'non', $b])
+                ->map(fn ($isi) => [
+                    'kotak' => SiteplanService::kotak($isi->whereNotNull('titik')),
+                    'jumlah' => $isi->countBy('kategori')->all(),
+                    'total' => $isi->count(),
+                ]),
             'rincian' => $dipetakan->mapWithKeys(fn ($u) => [$u['id'] => [
                 'kode' => $u['kode'],
                 'blok' => $u['blok'],
@@ -133,6 +142,19 @@ new #[Title('Siteplan')] class extends Component
         .sp-bar { height: 6px; margin-top: .35rem; border-radius: 999px; background: #e4e4e7; overflow: hidden; }
         .sp-bar > i { display: block; height: 100%; border-radius: inherit; background: #10b981; }
         .dark .sp-bar { background: #3f3f46; }
+        /* Saring per LOT */
+        .sp-lot { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+        .sp-lot-judul { margin-right: .2rem; font-size: 10px; font-weight: 700; letter-spacing: .14em; color: #71717a; }
+        .sp-lot-pil { min-width: 2.125rem; height: 2.125rem; padding: 0 .65rem; border: 1px solid #e4e4e7; border-radius: 999px;
+                      background: #fff; color: #3f3f46; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums;
+                      transition: background-color .15s, border-color .15s, color .15s; }
+        .sp-lot-pil:hover { border-color: #c4b5fd; }
+        .sp-lot-pil:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }
+        .sp-lot-pil.sp-lot-aktif { border-color: #7c3aed; background: #7c3aed; color: #fff; }
+        .dark .sp-lot-pil { border-color: #3f3f46; background: #18181b; color: #d4d4d8; }
+        .dark .sp-lot-pil:hover { border-color: #7c3aed; }
+        .dark .sp-lot-pil.sp-lot-aktif { border-color: #8b5cf6; background: #7c3aed; color: #fff; }
+        .sp-lot-pilih { height: 1.875rem; padding: 0 1.75rem 0 .65rem; border-radius: 999px; font-size: .75rem; font-weight: 600; }
         .sp-cari-hasil { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; }
         .sp-cari:focus { border-color: #a78bfa; box-shadow: 0 0 0 3px rgb(139 92 246 / .2); }
     </style>
@@ -164,10 +186,11 @@ new #[Title('Siteplan')] class extends Component
             </div>
         @else
             <script>
-                window.siteplanPenjualan = function (rincian, blok, lebar, tinggi, bingkai) {
+                window.siteplanPenjualan = function (rincian, blok, lebar, tinggi, bingkai, daftarLot, jumlah, total) {
                     return {
-                        rincian, blok, lebar, tinggi, bingkai,
+                        rincian, blok, lebar, tinggi, bingkai, daftarLot, jumlah, total,
                         sorot: '',
+                        lot: '',
                         pilih: null,
                         pilihBlok: null,
                         cari: '',
@@ -464,6 +487,35 @@ new #[Title('Siteplan')] class extends Component
                             if (s) this.terbang((s.w / 2 - s.x) / s.n, (s.h / 2 - s.y) / s.n, s.n / this.skala);
                         },
 
+                        // LOT dipilih: kavling lain diredupkan (aturan CSS per LOT) dan peta memuat
+                        // kawasan LOT itu. Kembali ke Semua = kembali ke bingkai awal.
+                        aturLot(kode) {
+                            this.lot = String(kode);
+                            this.tutup();
+                            const k = this.lot ? this.daftarLot[this.lot]?.kotak : null;
+                            if (k) {
+                                this.terbang((k[0] + k[2]) / 2, (k[1] + k[3]) / 2, Math.min(10, this.skalaKotak(k, 1.15)));
+                            } else if (! this.lot) {
+                                const b = this.bingkaiAwal();
+                                this.terbang(b.x, b.y, b.z);
+                            }
+                        },
+
+                        namaLot(kode) {
+                            return kode === 'non' ? @js(__('Non Lot')) : 'LOT ' + kode;
+                        },
+
+                        // Jumlah di kartu mengikuti LOT terpilih.
+                        get totalTerpilih() {
+                            return this.lot ? (this.daftarLot[this.lot]?.total ?? 0) : this.total;
+                        },
+                        angka(kategori) {
+                            return (this.lot ? this.daftarLot[this.lot]?.jumlah?.[kategori] : this.jumlah[kategori]) ?? 0;
+                        },
+                        persen(kategori) {
+                            return this.totalTerpilih ? Math.round(this.angka(kategori) / this.totalTerpilih * 100) : 0;
+                        },
+
                         // Kode unit dalam bentuk apa pun (CD-20, CD20, cd 20, CD-08) atau nama konsumen.
                         get hasil() {
                             const q = this.cari.trim().toUpperCase();
@@ -481,7 +533,7 @@ new #[Title('Siteplan')] class extends Component
             </script>
 
             <div class="sp" wire:key="siteplan-{{ $proyek->id }}"
-                 x-data="siteplanPenjualan(@js($rincian), @js($blok), {{ $ukuran[0] }}, {{ $ukuran[1] }}, @js($bingkai))"
+                 x-data="siteplanPenjualan(@js($rincian), @js($blok), {{ $ukuran[0] }}, {{ $ukuran[1] }}, @js($bingkai), @js($daftarLot), @js($jumlah), {{ $total }})"
                  x-init="mulai()"
                  @keydown.escape.window="esc()"
                  @resize.window.debounce.300ms="ubahUkuran()">
@@ -501,15 +553,34 @@ new #[Title('Siteplan')] class extends Component
                                 <span class="text-[10px] font-bold uppercase leading-tight tracking-wider text-zinc-500">{{ $label }}</span>
                             </div>
                             <div class="mt-1 flex items-baseline gap-2">
-                                <span class="sp-angka font-mono font-bold tabular-nums text-zinc-900 dark:text-white">{{ number_format($n, 0, ',', '.') }}</span>
-                                <span class="text-xs text-zinc-500">{{ $total > 0 ? round($n / $total * 100) : 0 }}%</span>
+                                <span class="sp-angka font-mono font-bold tabular-nums text-zinc-900 dark:text-white"
+                                      x-text="angka('{{ $kode }}').toLocaleString('id-ID')">{{ number_format($n, 0, ',', '.') }}</span>
+                                <span class="text-xs text-zinc-500" x-text="persen('{{ $kode }}') + '%'">{{ $total > 0 ? round($n / $total * 100) : 0 }}%</span>
                             </div>
                         </button>
                     @endforeach
                 </div>
 
+                {{-- ===== SARING PER LOT ===== --}}
+                @if ($daftarLot->count() > 1)
+                    <div class="sp-lot mb-3" role="group" aria-label="{{ __('Saring per LOT') }}">
+                        <span class="sp-lot-judul">LOT</span>
+                        <button type="button" class="sp-lot-pil" :class="! lot && 'sp-lot-aktif'" :aria-pressed="! lot" @click="aturLot('')">{{ __('Semua') }}</button>
+                        @foreach ($daftarLot as $kode => $l)
+                            <button type="button" class="sp-lot-pil" :class="lot === '{{ $kode }}' && 'sp-lot-aktif'" :aria-pressed="lot === '{{ $kode }}'"
+                                    @click="aturLot(lot === '{{ $kode }}' ? '' : '{{ $kode }}')"
+                                    title="{{ __(':n kavling', ['n' => $l['total']]) }}">{{ $kode === 'non' ? __('Non Lot') : $kode }}</button>
+                        @endforeach
+                    </div>
+                @endif
+
                 <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-500">
-                    <span>{{ __('Total') }} <b class="text-zinc-800 dark:text-zinc-200">{{ number_format($total, 0, ',', '.') }}</b> {{ __('kavling') }}</span>
+                    <span x-show="! lot">{{ __('Total') }} <b class="text-zinc-800 dark:text-zinc-200">{{ number_format($total, 0, ',', '.') }}</b> {{ __('kavling') }}</span>
+                    <span x-show="lot" x-cloak>
+                        <b class="text-zinc-800 dark:text-zinc-200" x-text="namaLot(lot)"></b> ·
+                        <b class="text-zinc-800 dark:text-zinc-200" x-text="totalTerpilih"></b> {{ __('dari') }} {{ number_format($total, 0, ',', '.') }} {{ __('kavling') }} —
+                        <button type="button" @click="aturLot('')" class="font-semibold text-violet-700 underline dark:text-violet-400">{{ __('semua LOT') }}</button>
+                    </span>
                     <span x-show="sorot" x-cloak>
                         {{ __('Menyorot satu kelompok —') }}
                         <button type="button" @click="sorot = ''" class="font-semibold text-violet-700 underline dark:text-violet-400">{{ __('tampilkan semua') }}</button>
@@ -548,7 +619,12 @@ new #[Title('Siteplan')] class extends Component
                      :class="penuh && 'sp-penuh'" @wheel="gulir($event)">
                     <div class="sp-scene" x-ref="scene" @pointerdown="tekan($event)" @pointerup="lepas($event)"
                          @pointermove="arah($event)" @pointerleave="tip = null">
-                        <svg viewBox="0 0 {{ $ukuran[0] }} {{ $ukuran[1] }}" :data-sorot="sorot" xmlns="http://www.w3.org/2000/svg">
+                        <svg viewBox="0 0 {{ $ukuran[0] }} {{ $ukuran[1] }}" :data-sorot="sorot" :data-lot-pilih="lot" xmlns="http://www.w3.org/2000/svg">
+                            <style>
+                                @foreach ($daftarLot->keys() as $kode)
+                                    [data-lot-pilih="{{ $kode }}"] .sp-u:not([data-lot="{{ $kode }}"]) { opacity: .12; }
+                                @endforeach
+                            </style>
                             <defs>
                                 <pattern id="sp-arsir" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                                     <rect width="14" height="14" fill="var(--sp-draft)" />
@@ -563,7 +639,7 @@ new #[Title('Siteplan')] class extends Component
                                       width="{{ $b['kotak'][2] - $b['kotak'][0] + 32 }}" height="{{ $b['kotak'][3] - $b['kotak'][1] + 32 }}" />
                             @endforeach
                             @foreach ($unit as $u)
-                                <g class="sp-u sp-{{ $u['kategori'] }}" data-u="{{ $u['id'] }}">
+                                <g class="sp-u sp-{{ $u['kategori'] }}" data-u="{{ $u['id'] }}" data-lot="{{ $u['lot'] ?? 'non' }}">
                                     <polygon points="{{ $u['titik'] }}" />
                                     <text x="{{ $u['label_x'] }}" y="{{ $u['label_y'] }}" font-size="{{ $u['label_besar'] }}">{{ str_pad((string) $u['nomor'], 2, '0', STR_PAD_LEFT) }}</text>
                                 </g>
@@ -583,9 +659,19 @@ new #[Title('Siteplan')] class extends Component
                                 <span @class(['sp-cicip', 'sp-cicip-draft' => $kode === 'draft'])
                                       @if ($kode !== 'draft') style="background: var(--sp-{{ $kode }})" @endif></span>
                                 {{ $label }}
-                                <span class="font-mono tabular-nums text-zinc-500">{{ (int) ($jumlah[$kode] ?? 0) }}</span>
+                                <span class="font-mono tabular-nums text-zinc-500" x-text="angka('{{ $kode }}')">{{ (int) ($jumlah[$kode] ?? 0) }}</span>
                             </button>
                         @endforeach
+                        @if ($daftarLot->count() > 1)
+                            <select :value="lot" @change="aturLot($event.target.value)" aria-label="{{ __('Saring per LOT') }}"
+                                    class="sp-lot-pilih border bg-white text-zinc-700 shadow-md dark:bg-zinc-800 dark:text-zinc-200"
+                                    :class="lot ? 'border-violet-500 ring-2 ring-violet-500/30' : 'border-zinc-200 dark:border-zinc-700'">
+                                <option value="">{{ __('Semua LOT') }}</option>
+                                @foreach ($daftarLot->keys() as $kode)
+                                    <option value="{{ $kode }}">{{ $kode === 'non' ? __('Non Lot') : 'LOT '.$kode }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                     </div>
 
                     {{-- Tombol peta --}}
