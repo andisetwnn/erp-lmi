@@ -469,14 +469,24 @@ it('menyusun progres semua unit per LOT dari SPK di REKAP dan mengunduhnya dalam
         ->and($lot->firstWhere('lot', '5A'))->toMatchArray(['nomor' => '039/LMI-GA/SPK/IX/2026', 'subcon' => 'Denny C H', 'rata' => 87.27])
         ->and(collect($lot->firstWhere('lot', '5B')['unit'])->pluck('progres', 'kode')->all())->toEqual(['CB-09' => 79.98, 'CB-10' => 79.77]);
 
+    // Bila diminta, SPK yang sudah selesai (ARSIP REKAP) ikut — sesudah SPK berjalan.
+    $denganSelesai = collect(ProgresTeknikService::progresSemuaUnit($unggahan, true));
+
+    expect($denganSelesai->pluck('lot')->all())->toBe(['4E', '5A', '5B', '1'])
+        ->and($denganSelesai->firstWhere('lot', '1'))->toMatchArray(['selesai' => true, 'subcon' => 'Fatimah Azzahra'])
+        ->and($denganSelesai->firstWhere('lot', '5A')['selesai'])->toBeFalse();
+
+    // Unduhan memuat semua unit, urut LOT seperti berkas Admin Teknik.
     $sheet = (new ProgresSemuaUnitExport(Proyek::find($this->proyekId), $unggahan))->spreadsheet()->getActiveSheet();
+    $baris = collect($sheet->rangeToArray('A4:D'.$sheet->getHighestRow(), null, false, false));
 
     expect($sheet->rangeToArray('A3:D3')[0])->toBe(['NO', 'UNIT', 'PROGRES', 'LOT'])
-        ->and($sheet->rangeToArray('A5:D5', null, false, false)[0])->toEqual([2, 'AC 15', 0.8727, '5A']);
+        ->and($baris->pluck(3)->unique()->values()->all())->toEqual([1, '4E', '5A', '5B'])
+        ->and(array_slice($baris->firstWhere(1, 'AC 15'), 1))->toEqual(['AC 15', 0.8727, '5A']);
 });
 
 it('menampilkan progres semua unit dengan pencarian kode unit bagi yang boleh melihat SPK', function () {
-    foreach ([['AC', '15'], ['AC', '16'], ['CB', '9'], ['CB', '10'], ['BB', '1']] as [$blok, $nomor]) {
+    foreach ([['AA', '1'], ['AA', '2'], ['AC', '15'], ['AC', '16'], ['CB', '9'], ['CB', '10'], ['BB', '1']] as [$blok, $nomor]) {
         rumahProgres($blok, $nomor);
     }
     $svc = app(ProgresTeknikService::class);
@@ -484,6 +494,9 @@ it('menampilkan progres semua unit dengan pencarian kode unit bagi yang boleh me
 
     Livewire::actingAs(adminTeknik())->test('pages::teknik.progres-unit')
         ->assertSee('LOT 5A · Denny C H')
+        // SPK yang sudah selesai ikut tampil di bagian tersendiri, di bawah yang berjalan.
+        ->assertSeeInOrder(['LOT 5A · Denny C H', 'SPK selesai', 'LOT 1 · Fatimah Azzahra'])
+        ->assertSee('Rata-rata SPK berjalan')
         ->assertSee('AC-15')
         ->assertSee('87,27%')
         ->set('cari', 'cb 9')

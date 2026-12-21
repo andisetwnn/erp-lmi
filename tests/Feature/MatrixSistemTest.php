@@ -74,6 +74,18 @@ function barisMx(): array
     return app(MatrixSistemService::class)->unit(test()->proyek->id)->keyBy('kode_unit')->all();
 }
 
+it('tetap menghitung unit akad walau ada SPR batal yang tercatat belakangan', function () {
+    // Kasus DB-05 (21 Des 2026): SPR batal hasil impor data lama bertanggal Mei, tapi
+    // nomor urutnya lebih besar dari SPR akad — unitnya sempat hilang dari tab Akad.
+    $unit = unitMx('MX', '9', ['lot' => 4, 'progres_fisik' => 100]);
+    $akad = sprMx($unit, 'KONSUMEN AKAD', ['status' => 'akad', 'tgl_akad' => '2026-09-24']);
+    sprMx($unit, 'KONSUMEN BATAL MEI', ['status' => 'cancelled', 'tanggal_spr' => '2026-05-08', 'nomor_spr' => 'SPR/2026/05/LAMA']);
+
+    expect($unit->fresh()->sprAktif?->id)->toBe($akad->id)
+        ->and(Rumah::with('sprAktif')->whereKey($unit->id)->first()->sprAktif?->id)->toBe($akad->id)
+        ->and(barisMx()['MX-09']->kategori)->toBe('akad');
+});
+
 it('menyusun tahap dan sheet tiap unit dari data sistem', function () {
     sprMx(unitMx('MX', '1', ['lot' => 2, 'progres_fisik' => 80]), 'KONSUMEN AKAD', ['status' => 'akad', 'tgl_akad' => '2026-11-01']);
     $sp3k = sprMx(unitMx('MX', '2', ['lot' => 2, 'progres_fisik' => 100]), 'KONSUMEN SP3K');

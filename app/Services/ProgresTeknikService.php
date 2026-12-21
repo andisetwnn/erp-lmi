@@ -553,11 +553,16 @@ class ProgresTeknikService
      * progres terkini di Data Rumah (total unit itu sendiri), bukan rata-rata LOT
      * seperti di berkas aslinya; rata-rata LOT disertakan di tiap kelompok.
      *
-     * @return list<array{lot: string, spk_id: int, nomor: string, subcon: ?string, rata: ?float, unit: list<array{rumah_id: int, kode: string, tipe: ?string, progres: float}>}>
+     * SPK yang sudah selesai (di sheet ARSIP REKAP) hanya ikut bila $termasukSelesai —
+     * ditandai `selesai` dan diletakkan sesudah SPK yang masih berjalan.
+     *
+     * @return list<array{lot: string, spk_id: int, nomor: string, subcon: ?string, selesai: bool, rata: ?float, unit: list<array{rumah_id: int, kode: string, tipe: ?string, progres: float}>}>
      */
-    public static function progresSemuaUnit(ProgresTeknikUnggahan $unggahan): array
+    public static function progresSemuaUnit(ProgresTeknikUnggahan $unggahan, bool $termasukSelesai = false): array
     {
-        $spk = collect($unggahan->rekap_spk ?? [])->reject(fn ($r) => $r['arsip'])->keyBy('spk_id');
+        $spk = collect($unggahan->rekap_spk ?? [])
+            ->when(! $termasukSelesai, fn ($c) => $c->reject(fn ($r) => $r['arsip']))
+            ->keyBy('spk_id');
 
         return SpkUnit::with('rumah:id,blok,nomor_unit,progres_fisik', 'lot:id,nama')
             ->whereIn('spk_id', $spk->keys())
@@ -578,11 +583,13 @@ class ProgresTeknikService
                     'spk_id' => $r['spk_id'],
                     'nomor' => $r['nomor'],
                     'subcon' => $r['subcon'],
+                    'selesai' => (bool) $r['arsip'],
                     'rata' => round((float) $unit->avg('progres'), 2),
                     'unit' => $unit->all(),
                 ];
             })
-            ->sort(fn ($a, $b) => strnatcasecmp($a['lot'], $b['lot']) ?: strnatcasecmp($a['nomor'], $b['nomor']))
+            ->sort(fn ($a, $b) => ($a['selesai'] <=> $b['selesai'])
+                ?: strnatcasecmp($a['lot'], $b['lot']) ?: strnatcasecmp($a['nomor'], $b['nomor']))
             ->values()
             ->all();
     }

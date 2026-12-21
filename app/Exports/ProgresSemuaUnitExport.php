@@ -41,8 +41,12 @@ class ProgresSemuaUnitExport
         $sheet->getStyle('A1:A2')->getFont()->setBold(true);
         $sheet->fromArray(['NO', 'UNIT', 'PROGRES', 'LOT', 'SUBCON', 'SPK'], null, 'A3');
 
+        // Semua unit, termasuk SPK yang sudah selesai, urut LOT seperti berkas aslinya.
+        $semua = collect(ProgresTeknikService::progresSemuaUnit($this->unggahan, true))
+            ->sort(fn ($a, $b) => strnatcasecmp($a['lot'], $b['lot']) ?: strnatcasecmp($a['nomor'], $b['nomor']));
+
         $r = self::BARIS_AWAL;
-        foreach (ProgresTeknikService::progresSemuaUnit($this->unggahan) as $lot) {
+        foreach ($semua as $lot) {
             foreach ($lot['unit'] as $u) {
                 $sheet->fromArray([
                     $r - self::BARIS_AWAL + 1,

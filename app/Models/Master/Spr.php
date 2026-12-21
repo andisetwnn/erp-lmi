@@ -404,9 +404,11 @@ class Spr extends Model
      */
     public function rencanaAkadUnit(): HasOne
     {
-        return $this->hasOne(RencanaAkadUnit::class)
-            ->whereIn('status', ['draft', 'fix'])
-            ->latestOfMany();
+        // Saringan status di dalam ofMany, supaya baris batal yang tercatat belakangan
+        // tidak menutupi baris yang masih aktif (lihat Rumah::sprAktif).
+        return $this->hasOne(RencanaAkadUnit::class)->ofMany(['id' => 'max'], function (Builder $q) {
+            $q->whereIn('rencana_akad_unit.status', ['draft', 'fix']);
+        });
     }
 
     /** Total pembayaran yang sudah cair dari semua termin (BF + UM cair). */

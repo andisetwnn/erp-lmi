@@ -140,12 +140,13 @@ class Rumah extends Model
      */
     public function sprAktif(): HasOne
     {
-        // Kolomnya disebut lengkap: latestOfMany menggabungkan tabel spr dengan
-        // dirinya sendiri, sehingga 'status' dan 'rumah_id' tanpa awalan tabel
-        // jadi ambigu dan ditolak database.
-        return $this->hasOne(Spr::class)
-            ->whereIn('spr.status', ['approved', 'akad'])
-            ->latestOfMany();
+        // Saringan status harus di dalam ofMany: latestOfMany biasa memilih SPR bernomor
+        // terbesar dulu, baru menyaring status — unit akad yang belakangan kemasukan SPR
+        // batal hasil impor (DB-05, 21 Des 2026) jadi tampak tanpa SPR aktif.
+        // Kolomnya disebut lengkap: tabel spr digabung dengan dirinya sendiri.
+        return $this->hasOne(Spr::class)->ofMany(['id' => 'max'], function (Builder $q) {
+            $q->whereIn('spr.status', ['approved', 'akad']);
+        });
     }
 
     public function progresLog(): HasMany
