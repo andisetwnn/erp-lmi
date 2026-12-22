@@ -72,13 +72,17 @@ new #[Title('Laporan Matrix')] class extends Component
 
     public const TANPA_PROMO = '-';
 
-    /** Rentang progres bawaan tiap tab — sama dengan laporan Matrix unggahan. */
+    /** Rentang progres bawaan tiap tab — Makro di bawah 80% sejak 22 Des 2026 (lihat MatrixSistemService::TAB). */
     public const BAWAAN_PERSEN = [
-        'mikro' => ['80', '100'],
-        'makro' => ['0', '70'],
-        'non-lot' => ['', ''],
-        'akad' => ['', ''],
+        'mikro' => MatrixSistemService::TAB['mikro']['rentang'],
+        'makro' => MatrixSistemService::TAB['makro']['rentang'],
+        'non-lot' => MatrixSistemService::TAB['non-lot']['rentang'],
+        'akad' => MatrixSistemService::TAB['akad']['rentang'],
     ];
+
+    /** tabel | tahap | excel — Per Tahap dan Excel menyusun data yang sama seperti lembar berkas Matrix. */
+    #[Url(as: 'tampilan')]
+    public string $tampilan = 'tabel';
 
     /** Kolom yang boleh diurutkan; nilai `sort` di alamat halaman di luar daftar ini diabaikan. */
     private const KOLOM_URUT = [
@@ -104,6 +108,11 @@ new #[Title('Laporan Matrix')] class extends Component
     {
         $this->proyekId = $proyekId;
         $this->reset('seksi', 'blok', 'tipe');
+    }
+
+    public function pilihTampilan(string $tampilan): void
+    {
+        $this->tampilan = in_array($tampilan, ['tahap', 'excel'], true) ? $tampilan : 'tabel';
     }
 
     public function pilihTab(string $tab): void
@@ -193,11 +202,7 @@ new #[Title('Laporan Matrix')] class extends Component
     /** @return list<string> */
     public function kategoriDipakai(): array
     {
-        return match ($this->tab) {
-            'non-lot' => ['non_lot'],
-            'akad' => ['akad'],
-            default => ['mikro', 'makro_a', 'makro_b'],
-        };
+        return MatrixSistemService::TAB[$this->tab]['kategori'] ?? MatrixSistemService::TAB['mikro']['kategori'];
     }
 
     public function judul(): string
@@ -221,6 +226,7 @@ new #[Title('Laporan Matrix')] class extends Component
         }
 
         return match (true) {
+            [$this->progMin, $this->progMax] === MatrixSistemService::TAB['makro']['rentang'] => __('Rekap unit progres di bawah 80%'),
             $this->progMin !== '' && $this->progMax !== '' => __('Rekap unit progres :min–:maks%', [
                 'min' => $this->progMin, 'maks' => $this->progMax,
             ]),
@@ -259,8 +265,6 @@ new #[Title('Laporan Matrix')] class extends Component
     /** Semua saringan kecuali tahap — angka di kartu tetap menunjukkan sebarannya. */
     private function tanpaTahap(): Collection
     {
-        $min = $this->progMin === '' ? 0.0 : (float) $this->progMin;
-        $maks = $this->progMax === '' ? 100.0 : (float) $this->progMax;
         $saringPersen = ! $this->mencariSemuaTab() && $this->pakaiFilterPersen() && ($this->progMin !== '' || $this->progMax !== '');
         $cari = mb_strtolower(trim($this->search));
         $cariUnit = Rumah::uraiKodeUnit($cari);
@@ -277,10 +281,7 @@ new #[Title('Laporan Matrix')] class extends Component
                 : $c->filter(fn (MatrixUnit $u) => in_array($this->promo, MatrixUnit::pecahPromo($u->promo), true)))
             ->when($this->caraBayar !== '', fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->caraBayar() === $this->caraBayar))
             ->when($this->bank !== '', fn ($c) => $c->where('bank_ko', $this->bank))
-            ->when($saringPersen, fn ($c) => $c->filter(fn (MatrixUnit $u) => $u->progres !== null
-                ? (float) $u->progres >= $min && (float) $u->progres <= $maks
-                // Unit tanpa angka progres dinilai dari kisaran sheet-nya, seperti laporan unggahan.
-                : in_array($u->kategori, MatrixUnit::kategoriDalamRentang($min, $maks), true)))
+            ->when($saringPersen, fn ($c) => $c->filter(fn (MatrixUnit $u) => MatrixSistemService::dalamRentang($u, $this->progMin, $this->progMax)))
             // Kotak cari khusus nama konsumen dan kode unit — itu yang lintas tab tanpa persen.
             // Marketing, tipe, dan blok punya pilihan sendiri yang tetap ikut tab dan persen.
             ->when($cari !== '', fn ($c) => $c->filter(fn (MatrixUnit $u) => str_contains(mb_strtolower($u->nama.' '.$u->kode_unit), $cari)
@@ -309,9 +310,14 @@ new #[Title('Laporan Matrix')] class extends Component
     {
         $tanpaTahap = $this->tanpaTahap();
         $dariKategori = $this->semua()->whereIn('kategori', $this->kategoriDipakai());
+        $unit = $this->urutkan($tanpaTahap->when($this->seksi !== '', fn ($c) => $c->where('seksi', $this->seksi)));
+        $proyek = $this->tampilan !== 'tabel' && $this->proyekId ? Proyek::find($this->proyekId) : null;
 
         return [
-            'unit' => $this->urutkan($tanpaTahap->when($this->seksi !== '', fn ($c) => $c->where('seksi', $this->seksi))),
+            'unit' => $unit,
+            // Per Tahap dan Excel: data yang sama dengan tabel, disusun seperti lembar berkas unduhan.
+            'lembar' => $proyek ? (new MatrixSistemExport($proyek))->lembar(MatrixSistemExport::sheetUntukTab($this->tab), $unit) : null,
+            'namaSheet' => MatrixSistemExport::sheetUntukTab($this->tab),
             'jumlahTahap' => $tanpaTahap->countBy('seksi'),
             'totalSemua' => $tanpaTahap->count(),
             'daftarBlok' => $dariKategori->pluck('blok')->filter()->unique()->sort()->values()->all(),
@@ -494,7 +500,7 @@ new #[Title('Laporan Matrix')] class extends Component
                 @if ($this->pakaiFilterPersen())
                     <p class="text-[11px] text-zinc-500">
                         {{ __('Bawaan') }} <b>{{ __('Mikro') }} 80–100%</b> ·
-                        <b>{{ __('Makro') }} 0–70%</b>. {{ __('Kosongkan = semua unit.') }}
+                        <b>{{ __('Makro') }} {{ __('di bawah 80%') }}</b>. {{ __('Kosongkan = semua unit.') }}
                     </p>
                 @endif
 
@@ -563,7 +569,8 @@ new #[Title('Laporan Matrix')] class extends Component
             </div>
 
             {{-- ===== DETAIL UNIT ===== --}}
-            <div class="mb-3">
+            <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
                 <h2 class="text-base font-bold text-zinc-900 dark:text-white">{{ __('Detail Unit') }}</h2>
                 <p class="text-xs text-zinc-500">
                     {{ number_format($unit->count(), 0, ',', '.') }} {{ __('unit ditampilkan') }}
@@ -579,7 +586,29 @@ new #[Title('Laporan Matrix')] class extends Component
                 </p>
             </div>
 
-            <x-matrix-tabel :unit="$unit" :non-lot="$tab === 'non-lot'" :sort-by="$sortBy" :sort-dir="$sortDir" />
+                {{-- Dua tampilan untuk data yang sama: tabel laporan, atau lembar seperti berkas Excel. --}}
+                <div class="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900" role="group" aria-label="{{ __('Tampilan') }}">
+                    @foreach (['tabel' => [__('Tabel'), 'table-cells'], 'tahap' => [__('Per Tahap'), 'queue-list'], 'excel' => [__('Excel'), 'document-text']] as $kode => [$label, $ikon])
+                        <button type="button" wire:click="pilihTampilan('{{ $kode }}')" aria-pressed="{{ $tampilan === $kode ? 'true' : 'false' }}"
+                                @class([
+                                    'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                                    'bg-violet-700 text-white shadow-sm' => $tampilan === $kode,
+                                    'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white' => $tampilan !== $kode,
+                                ])>
+                            <flux:icon :name="$ikon" class="size-4" />
+                            {{ $label }}
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+
+            @if ($tampilan === 'excel' && $lembar)
+                <x-matrix-excel :lembar="$lembar" :sheet="$namaSheet" />
+            @elseif ($tampilan === 'tahap' && $lembar)
+                <x-matrix-tahap :lembar="$lembar" />
+            @else
+                <x-matrix-tabel :unit="$unit" :non-lot="$tab === 'non-lot'" :sort-by="$sortBy" :sort-dir="$sortDir" />
+            @endif
         @endif
     </div>
 </section>

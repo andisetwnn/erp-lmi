@@ -15,19 +15,21 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
- * Matrix dari Sistem dalam susunan berkas Matrix Admin KPR: sheet MIKRO, MAKRO A,
- * MAKRO B, NON LOT, dan SUDAH AKAD; tiap tahap diberi label lalu judul kolom dua
- * baris. Letak kolomnya memakai peta yang sama dengan pembaca Matrix, jadi berkas
- * ini bisa diunggah ulang tanpa diubah.
+ * Matrix dari Sistem dalam susunan berkas Matrix Admin KPR: tiap tahap diberi label
+ * lalu judul kolom dua baris, dengan letak kolom seperti berkas Matrix.
+ *
+ * Sheet-nya mengikuti tab Laporan Matrix — MIKRO, MAKRO, NON LOT, SUDAH AKAD — dengan
+ * isi yang sama (22 Des 2026; sebelumnya MAKRO A dan MAKRO B terpisah dan batasnya
+ * beda dengan tab). Susunan satu sheet dibangun sekali sebagai "lembar", lalu dipakai
+ * untuk berkas unduhan maupun Tampilan Excel di layar, jadi keduanya selalu sama.
  */
 class MatrixSistemExport
 {
-    /** Sheet => [kategori, judul baris 1, label kisaran, peta kolom, baris label tahap pertama]. */
-    private const SHEET = [
-        'MIKRO' => ['mikro', 'DAFTAR MIKRO', 'MIKRO (100%)', 'berlot', 7],
-        'MAKRO A' => ['makro_a', 'DAFTAR MAKRO A', 'MAKRO A (≥ 50%)', 'berlot', 7],
-        'MAKRO B' => ['makro_b', 'DAFTAR MAKRO B', 'MAKRO B (< 50%)', 'berlot', 7],
-        'NON LOT' => ['non_lot', 'PENGAJUAN LOT', null, 'non_lot', 6],
+    /** Sheet => [tab, judul baris 1, label kisaran, peta kolom, baris label tahap pertama]. */
+    public const SHEET = [
+        'MIKRO' => ['mikro', 'DAFTAR MIKRO', 'MIKRO (≥ 80%)', 'berlot', 7],
+        'MAKRO' => ['makro', 'DAFTAR MAKRO', 'MAKRO (< 80%)', 'berlot', 7],
+        'NON LOT' => ['non-lot', 'PENGAJUAN LOT', null, 'non_lot', 6],
         'SUDAH AKAD' => ['akad', 'DATA KONSUMEN SUDAH AKAD', null, 'berlot', 4],
     ];
 
@@ -48,6 +50,11 @@ class MatrixSistemExport
 
     public function __construct(private Proyek $proyek) {}
 
+    public static function sheetUntukTab(string $tab): string
+    {
+        return collect(self::SHEET)->search(fn (array $s) => $s[0] === $tab) ?: 'MIKRO';
+    }
+
     public function namaBerkas(): string
     {
         return 'MATRIX SISTEM '.strtoupper($this->proyek->nama_proyek).' '.now()->format('Y-m-d').'.xlsx';
@@ -61,14 +68,9 @@ class MatrixSistemExport
         $buku->removeSheetByIndex(0);
         $buku->getDefaultStyle()->getFont()->setName('Calibri')->setSize(10);
 
-        foreach (self::SHEET as $nama => [$kategori, $judul, $kisaran, $peta, $barisAwal]) {
+        foreach (self::SHEET as $nama => [$tab]) {
             $sheet = $buku->createSheet()->setTitle($nama);
-            $kolom = ($peta === 'non_lot' ? MatrixImportService::KOLOM_NON_LOT : MatrixImportService::KOLOM_BERLOT)
-                + self::kolomTambahan($peta);
-
-            $this->kepala($sheet, $nama, $judul, $kisaran);
-            $this->isi($sheet, $unit->where('kategori', $kategori), $kolom, $peta, $barisAwal);
-            $this->rapikan($sheet, $peta);
+            $this->tulis($sheet, $this->lembar($nama, MatrixSistemService::isiTab($unit, $tab)));
         }
 
         $buku->setActiveSheetIndex(0);
@@ -76,89 +78,85 @@ class MatrixSistemExport
         return $buku;
     }
 
-    private function kepala(Worksheet $sheet, string $nama, string $judul, ?string $kisaran): void
-    {
-        $proyek = strtoupper($this->proyek->nama_perumahan ?: $this->proyek->nama_proyek);
-        $minggu = MatrixImportService::teksMinggu((int) ceil(now()->day / 7));
-        $periode = MatrixImportService::teksPeriode(now()->format('Y-m'));
-
-        if ($nama === 'SUDAH AKAD') {
-            $sheet->setCellValue('B1', $judul);
-            $sheet->setCellValue('B2', 'PER TANGGAL');
-            $sheet->setCellValue('C2', TanggalExcel::PHPToExcel(now()->startOfDay()));
-            $sheet->getStyle('C2')->getNumberFormat()->setFormatCode('dd/mm/yyyy');
-            $sheet->getStyle('B1')->getFont()->setBold(true)->setSize(12);
-
-            return;
-        }
-
-        $sheet->setCellValue('A1', $judul);
-        $sheet->setCellValue('A2', $proyek);
-        $sheet->setCellValue('A3', $minggu);
-        if ($kisaran) {
-            $sheet->setCellValue('A4', $kisaran);
-        }
-        $sheet->setCellValue('A5', $periode);
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(12);
-    }
-
     /**
-     * Satu blok per tahap: label tahap, judul kolom dua baris, lalu barisnya.
+     * Susunan satu sheet: baris => [huruf kolom => [nilai, jenis]]. Jenis: judul,
+     * tahap, kepala, teks, angka, uang, tanggal, persen. Tanggal berupa objek
+     * tanggal, persen berupa pecahan (0,75 = 75%).
      *
-     * @param  Collection<int, MatrixUnit>  $unit
-     * @param  array<string, string>  $kolom
+     * @param  Collection<int, MatrixUnit>  $unit  urutannya dipertahankan di dalam tiap tahap
+     *                                             Ikut dikembalikan per tahap (blok) beserta judul kolomnya, untuk tampilan Per Tahap.
+     * @return array{baris: array<int, array<string, array{0: mixed, 1: string}>>, kolom: list<string>, lebar: array<string, int>, beku: int, kepala: array{0: array<string, string>, 1: array<string, string>}, blok: list<array{seksi: string, baris: list<array<string, array{0: mixed, 1: string}>>}>}
      */
-    private function isi(Worksheet $sheet, Collection $unit, array $kolom, string $peta, int $r): void
+    public function lembar(string $nama, Collection $unit): array
     {
-        foreach (MatrixSistemService::URUTAN_TAHAP as $seksi) {
-            $baris = $unit->where('seksi', $seksi)->values();
+        [, $judul, $kisaran, $peta, $r] = self::SHEET[$nama];
+        $kolom = ($peta === 'non_lot' ? MatrixImportService::KOLOM_NON_LOT : MatrixImportService::KOLOM_BERLOT)
+            + self::kolomTambahan($peta);
+        $semuaKolom = self::hurufSampai(last(self::kolomTambahan($peta)));
+        $baris = $this->kepala($nama, $judul, $kisaran);
+        $blok = [];
 
-            if ($baris->isEmpty()) {
+        foreach (MatrixSistemService::URUTAN_TAHAP as $seksi) {
+            $isi = $unit->where('seksi', $seksi)->values();
+
+            if ($isi->isEmpty()) {
                 continue;
             }
 
-            $sheet->setCellValue('B'.$r, $seksi);
-            $sheet->getStyle('B'.$r)->getFont()->setBold(true);
-            $r++;
+            $baris[$r++] = ['B' => [$seksi, 'tahap']];
 
-            $this->judulKolom($sheet, $r, $peta);
-            $r += 2;
+            [$atas, $bawah] = $this->judulKolom($peta);
+            $blok[] = ['seksi' => $seksi, 'baris' => []];
+            foreach ([$atas, $bawah] as $judulBaris) {
+                $baris[$r++] = collect($semuaKolom)->mapWithKeys(fn ($h) => [$h => [$judulBaris[$h] ?? '', 'kepala']])->all();
+            }
 
-            foreach ($baris as $i => $u) {
-                $sheet->setCellValue('A'.$r, $i + 1);
-
+            foreach ($isi as $i => $u) {
+                $sel = ['A' => [$i + 1, 'angka']];
                 foreach ($kolom as $field => $huruf) {
                     $nilai = $this->nilai($u, $field);
-
-                    if ($nilai === null || $nilai === '') {
-                        continue;
+                    if ($nilai !== null && $nilai !== '') {
+                        $sel[$huruf] = [$nilai, $this->jenis($field)];
                     }
-
-                    $sheet->setCellValue($huruf.$r, $nilai);
-
-                    match (true) {
-                        in_array($field, self::TANGGAL, true) => $sheet->getStyle($huruf.$r)->getNumberFormat()->setFormatCode('dd/mm/yyyy'),
-                        in_array($field, self::UANG, true) => $sheet->getStyle($huruf.$r)->getNumberFormat()->setFormatCode('#,##0'),
-                        in_array($field, ['persen_um', 'progres'], true) => $sheet->getStyle($huruf.$r)->getNumberFormat()->setFormatCode('0%'),
-                        default => null,
-                    };
                 }
-
-                $r++;
+                $baris[$r++] = $sel;
+                $blok[array_key_last($blok)]['baris'][] = $sel;
             }
 
             $r++;
         }
+
+        return ['baris' => $baris, 'kolom' => $semuaKolom, 'lebar' => $this->lebar($peta), 'beku' => 2,
+            'kepala' => $this->judulKolom($peta), 'blok' => $blok];
     }
 
-    /** Nilai sel dalam bentuk berkas Matrix: tanggal angka seri Excel, progres dan % sebagai pecahan. */
+    /** @return array<int, array<string, array{0: mixed, 1: string}>> */
+    private function kepala(string $nama, string $judul, ?string $kisaran): array
+    {
+        if ($nama === 'SUDAH AKAD') {
+            return [
+                1 => ['B' => [$judul, 'judul']],
+                2 => ['B' => ['PER TANGGAL', 'teks'], 'C' => [now()->startOfDay(), 'tanggal']],
+            ];
+        }
+
+        return array_filter([
+            1 => ['A' => [$judul, 'judul']],
+            2 => ['A' => [strtoupper($this->proyek->nama_perumahan ?: $this->proyek->nama_proyek), 'teks']],
+            3 => ['A' => [MatrixImportService::teksMinggu((int) ceil(now()->day / 7)), 'teks']],
+            4 => $kisaran ? ['A' => [$kisaran, 'teks']] : null,
+            5 => ['A' => [MatrixImportService::teksPeriode(now()->format('Y-m')), 'teks']],
+        ]);
+    }
+
+    /** Nilai sel dalam bentuk berkas Matrix: progres dan % sebagai pecahan. */
     private function nilai(MatrixUnit $u, string $field): mixed
     {
         $v = $u->getAttribute($field);
 
         return match (true) {
             $v === null => null,
-            in_array($field, self::TANGGAL, true) => TanggalExcel::PHPToExcel($v->copy()->startOfDay()),
+            in_array($field, self::TANGGAL, true) => $v->copy()->startOfDay(),
             in_array($field, self::UANG, true) => (float) $v,
             $field === 'progres' => (float) $v / 100,
             $field === 'persen_um' => (float) $v,
@@ -168,7 +166,19 @@ class MatrixSistemExport
         };
     }
 
-    private function judulKolom(Worksheet $sheet, int $r, string $peta): void
+    private function jenis(string $field): string
+    {
+        return match (true) {
+            in_array($field, self::TANGGAL, true) => 'tanggal',
+            in_array($field, self::UANG, true) => 'uang',
+            in_array($field, ['persen_um', 'progres'], true) => 'persen',
+            in_array($field, ['nomor_unit', 'luas_bangunan', 'luas_tanah'], true) => 'angka',
+            default => 'teks',
+        };
+    }
+
+    /** @return array{0: array<string, string>, 1: array<string, string>} judul kolom baris atas dan bawah */
+    private function judulKolom(string $peta): array
     {
         $atas = $peta === 'non_lot'
             ? ['A' => 'NO', 'B' => 'NAMA KONSUMEN', 'C' => 'BLOK', 'D' => 'NO', 'E' => 'SALES', 'F' => 'TANGGAL', 'G' => 'TYPE', 'I' => 'TYPE',
@@ -188,19 +198,7 @@ class MatrixSistemExport
             + ($peta === 'non_lot' ? [] : ['Q' => 'TOTAL UM', 'R' => 'TGL BAYAR TERAKHIR', 'S' => 'AKUMULASI UM MASUK', 'T' => '%',
                 'AH' => 'SA', 'AI' => 'JA', 'AJ' => 'KW', 'AK' => 'SB']);
 
-        foreach ($atas as $huruf => $teks) {
-            $sheet->setCellValue($huruf.$r, $teks);
-        }
-        foreach ($bawah as $huruf => $teks) {
-            $sheet->setCellValue($huruf.($r + 1), $teks);
-        }
-
-        $akhir = last(self::kolomTambahan($peta));
-        $gaya = $sheet->getStyle('A'.$r.':'.$akhir.($r + 1));
-        $gaya->getFont()->setBold(true);
-        $gaya->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
-        $gaya->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F2F2F2');
-        $gaya->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        return [$atas, $bawah];
     }
 
     /** @return array<string, string> field → huruf kolom, mulai tepat sesudah Keterangan. */
@@ -211,7 +209,20 @@ class MatrixSistemExport
         return array_combine(array_keys(self::TAMBAHAN), $huruf);
     }
 
-    private function rapikan(Worksheet $sheet, string $peta): void
+    /** @return list<string> A, B, … sampai huruf akhir */
+    private static function hurufSampai(string $akhir): array
+    {
+        $huruf = [];
+        for ($h = 'A'; $h !== $akhir; $h++) {
+            $huruf[] = $h;
+        }
+        $huruf[] = $akhir;
+
+        return $huruf;
+    }
+
+    /** @return array<string, int> lebar kolom dalam satuan Excel (± lebar satu huruf) */
+    private function lebar(string $peta): array
     {
         $lebar = ['A' => 5, 'B' => 30, 'C' => 6, 'D' => 5, 'E' => 12, 'F' => 11, 'G' => 5, 'H' => 5, 'I' => 10, 'J' => 5, 'K' => 10, 'L' => 9,
             'M' => 13, 'N' => 13, 'O' => 13, 'P' => 11, 'Q' => 13, 'R' => 11, 'S' => 13, 'T' => 6, 'U' => 13, 'V' => 11, 'W' => 11, 'X' => 11,
@@ -221,7 +232,43 @@ class MatrixSistemExport
             $lebar[self::kolomTambahan($peta)[$field]] = $l;
         }
 
-        foreach ($lebar as $huruf => $l) {
+        return $lebar;
+    }
+
+    /** @param  array{baris: array<int, array<string, array{0: mixed, 1: string}>>, kolom: list<string>, lebar: array<string, int>}  $lembar */
+    private function tulis(Worksheet $sheet, array $lembar): void
+    {
+        $akhir = last($lembar['kolom']);
+
+        foreach ($lembar['baris'] as $r => $sel) {
+            if (head($sel)[1] === 'kepala') {
+                $gaya = $sheet->getStyle('A'.$r.':'.$akhir.$r);
+                $gaya->getFont()->setBold(true);
+                $gaya->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
+                $gaya->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F2F2F2');
+                $gaya->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+            }
+
+            foreach ($sel as $huruf => [$nilai, $jenis]) {
+                if ($nilai === '') {
+                    continue;
+                }
+
+                $k = $huruf.$r;
+                $sheet->setCellValue($k, $jenis === 'tanggal' ? TanggalExcel::PHPToExcel($nilai) : $nilai);
+
+                match ($jenis) {
+                    'tanggal' => $sheet->getStyle($k)->getNumberFormat()->setFormatCode('dd/mm/yyyy'),
+                    'uang' => $sheet->getStyle($k)->getNumberFormat()->setFormatCode('#,##0'),
+                    'persen' => $sheet->getStyle($k)->getNumberFormat()->setFormatCode('0%'),
+                    'judul' => $sheet->getStyle($k)->getFont()->setBold(true)->setSize(12),
+                    'tahap' => $sheet->getStyle($k)->getFont()->setBold(true),
+                    default => null,
+                };
+            }
+        }
+
+        foreach ($lembar['lebar'] as $huruf => $l) {
             $sheet->getColumnDimension($huruf)->setWidth($l);
         }
 

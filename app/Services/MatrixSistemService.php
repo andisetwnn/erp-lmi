@@ -34,6 +34,58 @@ class MatrixSistemService
         'SUDAH AKAD',
     ];
 
+    /**
+     * Tab Laporan Matrix: kategori unit dan rentang progres bawaannya. Sejak 22 Des 2026
+     * Makro di bawah 80% — sebelumnya 0–70%, sehingga unit 70–80% tidak masuk tab mana pun.
+     * Dipakai tabel, Tampilan Excel, dan berkas unduhan, supaya isinya selalu sama.
+     *
+     * @var array<string, array{kategori: list<string>, rentang: array{0: string, 1: string}}>
+     */
+    public const TAB = [
+        'mikro' => ['kategori' => ['mikro', 'makro_a', 'makro_b'], 'rentang' => ['80', '100']],
+        'makro' => ['kategori' => ['mikro', 'makro_a', 'makro_b'], 'rentang' => ['0', '79.99']],
+        'non-lot' => ['kategori' => ['non_lot'], 'rentang' => ['', '']],
+        'akad' => ['kategori' => ['akad'], 'rentang' => ['', '']],
+    ];
+
+    /**
+     * Progres dibulatkan dua desimal (79,995% ikut 80%), supaya tidak ada unit yang
+     * jatuh di sela batas Mikro dan Makro.
+     */
+    public static function dalamRentang(MatrixUnit $u, string $min, string $maks): bool
+    {
+        if ($min === '' && $maks === '') {
+            return true;
+        }
+
+        $bawah = $min === '' ? 0.0 : (float) $min;
+        $atas = $maks === '' ? 100.0 : (float) $maks;
+
+        if ($u->progres === null) {
+            // Unit tanpa angka progres dinilai dari kisaran kategorinya.
+            return in_array($u->kategori, MatrixUnit::kategoriDalamRentang($bawah, $atas), true);
+        }
+
+        $progres = round((float) $u->progres, 2);
+
+        return $progres >= $bawah && $progres <= $atas;
+    }
+
+    /**
+     * Isi bawaan satu tab: kategorinya, dalam rentang progres bawaannya.
+     *
+     * @param  Collection<int, MatrixUnit>  $unit
+     * @return Collection<int, MatrixUnit>
+     */
+    public static function isiTab(Collection $unit, string $tab): Collection
+    {
+        [$min, $maks] = self::TAB[$tab]['rentang'];
+
+        return $unit->whereIn('kategori', self::TAB[$tab]['kategori'])
+            ->filter(fn (MatrixUnit $u) => self::dalamRentang($u, $min, $maks))
+            ->values();
+    }
+
     /** @return Collection<int, MatrixUnit> */
     public function unit(int $proyekId): Collection
     {

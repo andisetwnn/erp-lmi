@@ -14,12 +14,10 @@ use App\Models\Master\SprRealisasiPembayaran;
 use App\Models\Master\TipeRumah;
 use App\Models\Matrix\MatrixUnit;
 use App\Models\User;
-use App\Services\MatrixImportService;
 use App\Services\MatrixSistemService;
 use App\Support\ProyekAktif;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 uses(RefreshDatabase::class);
 
@@ -212,32 +210,69 @@ it('memecah status pemberkasan seperti kartu laporan', function () {
     expect(barisMx()['MV-01']->seksi)->toBe('BL BELUM WAWANCARA');
 });
 
-it('mengunduh Excel bersusunan Matrix yang bisa dibaca ulang pembaca Matrix', function () {
+it('mengunduh Excel dengan sheet yang sama dengan tab laporan', function () {
     $sp3k = sprMx(unitMx('MU', '1', ['lot' => 2, 'progres_fisik' => 100]), 'KONSUMEN SP3K');
     SprPemberkasan::create(['spr_id' => $sp3k->id, 'bm_tanggal' => '2026-09-10', 'wcr_tanggal' => '2026-09-20', 'sp3k_tanggal' => '2026-10-01']);
     SprRealisasiPembayaran::create(['spr_id' => $sp3k->id, 'jenis' => 'um', 'tanggal_bayar' => '2026-10-05', 'jumlah' => 4_000_000, 'nomor_kwitansi' => 'MU1']);
+    // 79,3% dulu tidak masuk tab Mikro (80–100) maupun Makro (0–70).
+    sprMx(unitMx('MU', '4', ['lot' => 2, 'progres_fisik' => 79.3]), 'KONSUMEN 79');
+    sprMx(unitMx('MU', '5', ['lot' => 2, 'progres_fisik' => 30]), 'KONSUMEN 30');
     sprMx(unitMx('MU', '2'), 'KONSUMEN NON LOT');
     sprMx(unitMx('MU', '3', ['lot' => 1, 'progres_fisik' => 100]), 'KONSUMEN AKAD', ['status' => 'akad']);
 
     Livewire::test('pages::matrix.sistem')->call('unduhExcel')->assertFileDownloaded();
 
     $buku = (new MatrixSistemExport($this->proyek))->spreadsheet();
-    expect($buku->getSheetNames())->toBe(['MIKRO', 'MAKRO A', 'MAKRO B', 'NON LOT', 'SUDAH AKAD']);
+    expect($buku->getSheetNames())->toBe(['MIKRO', 'MAKRO', 'NON LOT', 'SUDAH AKAD']);
 
-    $path = tempnam(sys_get_temp_dir(), 'mxs').'.xlsx';
-    (new Xlsx($buku))->save($path);
-    app(MatrixImportService::class)->impor($path, 'MATRIX SISTEM.xlsx');
-    @unlink($path);
+    $nama = fn (string $sheet) => collect($buku->getSheetByName($sheet)->rangeToArray('B1:B60', null, false, false))->flatten()->filter()->values()->all();
+    expect($nama('MIKRO'))->toContain('KONSUMEN SP3K')->not->toContain('KONSUMEN 79')
+        ->and($nama('MAKRO'))->toContain('KONSUMEN 79', 'KONSUMEN 30')->not->toContain('KONSUMEN SP3K')
+        ->and($nama('NON LOT'))->toContain('KONSUMEN NON LOT')
+        ->and($nama('SUDAH AKAD'))->toContain('KONSUMEN AKAD');
 
-    $baca = fn (string $nama) => MatrixUnit::where('nama', $nama)->first();
+    // Tanggal tetap tanggal Excel dan uang tetap angka, seperti berkas Matrix.
+    $mikro = $buku->getSheetByName('MIKRO');
+    $r = collect($mikro->rangeToArray('B1:B60', null, false, true, true))->search(fn ($b) => $b['B'] === 'KONSUMEN SP3K');
+    expect($mikro->getCell('X'.$r)->getFormattedValue())->toBe('01/10/2026')
+        ->and((float) $mikro->getCell('S'.$r)->getValue())->toBe(4_000_000.0)
+        ->and($mikro->getCell('B'.($r - 3))->getValue())->toBe('TERBIT SP3K');
+});
 
-    expect($baca('KONSUMEN SP3K')->kategori)->toBe('mikro')
-        ->and($baca('KONSUMEN SP3K')->seksi)->toBe('TERBIT SP3K')
-        ->and($baca('KONSUMEN SP3K')->sp3k->toDateString())->toBe('2026-10-01')
-        ->and((float) $baca('KONSUMEN SP3K')->akumulasi_um)->toBe(4_000_000.0)
-        ->and((float) $baca('KONSUMEN SP3K')->progres)->toBe(100.0)
-        ->and($baca('KONSUMEN NON LOT')->kategori)->toBe('non_lot')
-        ->and($baca('KONSUMEN AKAD')->kategori)->toBe('akad');
+it('memasukkan unit di bawah 80% ke tab Makro, tidak ada yang tercecer di antara dua tab', function () {
+    sprMx(unitMx('MW', '1', ['lot' => 2, 'progres_fisik' => 79.3]), 'KONSUMEN 79');
+    sprMx(unitMx('MW', '2', ['lot' => 2, 'progres_fisik' => 80]), 'KONSUMEN 80');
+
+    Livewire::test('pages::matrix.sistem')
+        ->call('pilihTab', 'makro')
+        ->assertSet('progMax', '79.99')
+        ->assertSee('Rekap unit progres di bawah 80%')
+        ->assertSee('KONSUMEN 79')
+        ->assertDontSee('KONSUMEN 80')
+        ->call('pilihTab', 'mikro')
+        ->assertSee('KONSUMEN 80')
+        ->assertDontSee('KONSUMEN 79');
+});
+
+it('menampilkan data yang sama sebagai lembar Excel, persis susunan berkas unduhan', function () {
+    $spr = sprMx(unitMx('ME', '1', ['lot' => 2, 'progres_fisik' => 100]), 'KONSUMEN LEMBAR');
+    SprPemberkasan::create(['spr_id' => $spr->id, 'bm_tanggal' => '2026-09-10', 'wcr_tanggal' => '2026-09-20', 'sp3k_tanggal' => '2026-10-01']);
+    sprMx(unitMx('ME', '2', ['lot' => 2, 'progres_fisik' => 100]), 'KONSUMEN LAIN', ['sales_id' => Sales::create([
+        'kode' => 'SLS-ME', 'nama' => 'Sales Lain', 'is_aktif' => true, 'dbos_username' => 'sales-me', 'dbos_password' => 'rahasia123',
+    ])->id]);
+
+    $halaman = Livewire::test('pages::matrix.sistem')
+        ->call('pilihTampilan', 'excel')
+        ->assertSet('tampilan', 'excel')
+        ->assertSeeHtml('class="mx-buku"')
+        ->assertSeeInOrder(['DAFTAR MIKRO', 'TERBIT SP3K', 'TOTAL HARGA JUAL', 'KONSUMEN LEMBAR'])
+        ->assertSeeInOrder(['MIKRO', 'MAKRO', 'NON LOT', 'SUDAH AKAD']);
+    expect($halaman->html())->toContain('>01/10/2026<');
+
+    // Saringan tetap berlaku di Tampilan Excel.
+    $halaman->set('sales', 'Sales Lain')->assertSee('KONSUMEN LAIN')->assertDontSee('KONSUMEN LEMBAR');
+
+    $halaman->call('pilihTampilan', 'tabel')->assertDontSeeHtml('class="mx-buku"');
 });
 
 it('menampilkan sumber lead konsumen di laporan dan unduhan Excel', function () {
@@ -366,4 +401,20 @@ it('menyaring unit menurut promo, termasuk yang tanpa promo', function () {
     expect($halaman->instance()->jumlahFilterLain())->toBe(1);
 
     $halaman->call('hapusFilter', 'promo')->assertSet('promo', '')->assertSee('KONSUMEN PAKAI PROMO');
+});
+
+it('menampilkan data per tahap bergaya ERP, judul kolom berkelompok, kolom kosong disembunyikan', function () {
+    $spr = sprMx(unitMx('MT', '1', ['lot' => 2, 'progres_fisik' => 100]), 'KONSUMEN TAHAP');
+    SprPemberkasan::create(['spr_id' => $spr->id, 'bm_tanggal' => '2026-09-10', 'wcr_tanggal' => '2026-09-20', 'sp3k_tanggal' => '2026-10-01']);
+
+    $halaman = Livewire::test('pages::matrix.sistem')
+        ->call('pilihTampilan', 'tahap')
+        ->assertSet('tampilan', 'tahap')
+        ->assertSeeInOrder(['TERBIT SP3K', 'Uang Muka', 'Admin KPR', 'WCR', 'SP3K', 'KONSUMEN TAHAP', 'MT-01'])
+        ->assertDontSeeHtml('class="mx-buku"')
+        // Sistem tidak mengisi Sikumbang dan AJB Notaris — kolomnya tidak ikut tampil.
+        ->assertDontSee('Sikumbang')
+        ->assertDontSee('Ajb Notaris');
+
+    expect($halaman->html())->toContain('>01/10/26<');
 });
