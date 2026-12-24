@@ -231,8 +231,27 @@ it('mengisi bank realisasi lama dari kata pertama keterangan', function () {
         ->and($bt->fresh()->bank_id)->toBe($mandiri->id);
 });
 
+it('menyusun pemilih bank: yang paling sering dipakai jadi tombol, sisanya dikelompokkan', function () {
+    $pemilih = BankPengirim::untukPemilih();
+    $kelompok = collect($pemilih['semua'])->groupBy('kelompok')->map(fn ($b) => $b->pluck('pendek')->all());
+
+    expect(array_column($pemilih['populer'], 'pendek'))->toBe(['BCA', 'Mandiri', 'BRI', 'BNI', 'BSI', 'SeaBank', 'OCBC'])
+        ->and($kelompok->keys()->all())->toBe(['Bank', 'Bank Digital', 'Dompet Digital'])
+        ->and($kelompok['Dompet Digital'])->toBe(['DANA', 'Flip', 'GoPay', 'OVO', 'ShopeePay'])
+        ->and($kelompok['Bank Digital'])->toContain('SeaBank', 'Jago', 'Jenius', 'blu');
+
+    $html = halamanBank()->call('openTambahTransaksi')->html();
+
+    expect($html)->toContain('Mandiri')
+        ->toContain('Lainnya')
+        ->toContain('Cari bank atau dompet digital');
+});
+
 it('menyingkat nama bank untuk tampilan', function () {
     expect(BankPengirim::singkat('Bank Central Asia (BCA)'))->toBe('BCA')
+        ->and(BankPengirim::singkat('Bank Mandiri'))->toBe('Mandiri')
+        ->and(BankPengirim::singkat('Bank OCBC NISP'))->toBe('OCBC')
+        ->and(BankPengirim::singkat('Allo Bank'))->toBe('Allo Bank')
         ->and(BankPengirim::singkat('SeaBank'))->toBe('SeaBank')
         ->and(BankPengirim::labelMetode('transfer', 'BCA'))->toBe('Bank Transfer · BCA')
         ->and(BankPengirim::labelMetode('transfer'))->toBe('Bank Transfer')

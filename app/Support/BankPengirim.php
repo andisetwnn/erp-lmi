@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\Master\Bank;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,6 +28,24 @@ final class BankPengirim
         'Bank Muamalat', 'Allo Bank', 'Bank Nobu', 'Superbank', 'blu by BCA Digital',
         'DANA', 'GoPay', 'OVO', 'ShopeePay', 'Flip',
     ];
+
+    /** Bank yang paling sering dipakai konsumen (data prod Des 2026) — jadi tombol di pemilih. */
+    private const POPULER = ['BCA', 'MANDIRI', 'BRI', 'BNI', 'BSI', 'SEABANK', 'OCBC'];
+
+    /** Nama pendek yang dipakai orang sehari-hari, bila tidak bisa diturunkan dari nama lengkapnya. */
+    private const NAMA_PENDEK = [
+        'bank ocbc nisp' => 'OCBC',
+        'bank maybank indonesia' => 'Maybank',
+        'bank uob indonesia' => 'UOB',
+        'blu by bca digital' => 'blu',
+    ];
+
+    /** Urutan kelompok di daftar "Lainnya". */
+    private const KELOMPOK = ['Bank', 'Bank Digital', 'Dompet Digital'];
+
+    private const BANK_DIGITAL = ['seabank', 'bank jago', 'jago', 'jenius', 'allo bank', 'superbank', 'blu by bca digital', 'bank neo commerce'];
+
+    private const DOMPET_DIGITAL = ['dana', 'gopay', 'ovo', 'shopeepay', 'flip'];
 
     /**
      * Kata pertama keterangan → nama bank di Master Bank (dicoba berurutan; tanpa
@@ -75,20 +92,67 @@ final class BankPengirim
         return $metode === 'transfer' && $bank ? $label.' · '.$bank : $label;
     }
 
-    /** Nama pendek untuk kuitansi dan tabel: "Bank Central Asia (BCA)" → "BCA". */
+    /** Nama pendek untuk kuitansi, tabel, dan pemilih: "Bank Central Asia (BCA)" → "BCA", "Bank Mandiri" → "Mandiri". */
     public static function singkat(?string $nama): ?string
     {
         if ($nama === null) {
             return null;
         }
 
-        return preg_match('/\(([^)]+)\)/', $nama, $m) ? $m[1] : $nama;
+        if (isset(self::NAMA_PENDEK[mb_strtolower($nama)])) {
+            return self::NAMA_PENDEK[mb_strtolower($nama)];
+        }
+
+        if (preg_match('/\(([^)]+)\)/', $nama, $m)) {
+            return $m[1];
+        }
+
+        return preg_replace('/^Bank\s+/i', '', $nama) ?: $nama;
     }
 
-    /** @return Collection<int, Bank> pilihan bank pengirim, urut nama */
-    public static function pilihan(): Collection
+    /**
+     * Isi pemilih bank: bank yang paling sering dipakai konsumen jadi tombol, sisanya
+     * dikelompokkan untuk dicari.
+     *
+     * @return array{populer: list<array{id: string, pendek: string, lengkap: string, kelompok: string}>, semua: list<array{id: string, pendek: string, lengkap: string, kelompok: string}>}
+     */
+    public static function untukPemilih(): array
     {
-        return Bank::query()->orderBy('nama')->get(['id', 'nama']);
+        $semua = Bank::query()->orderBy('nama')->get(['id', 'nama'])
+            ->map(function (Bank $b) {
+                $pendek = self::singkat($b->nama);
+
+                return [
+                    'id' => (string) $b->id,
+                    'pendek' => $pendek,
+                    'lengkap' => $pendek === $b->nama ? '' : $b->nama,
+                    'kelompok' => self::kelompok($b->nama),
+                ];
+            })
+            ->sortBy(fn ($b) => [array_search($b['kelompok'], self::KELOMPOK, true), mb_strtolower($b['pendek'])])
+            ->values();
+
+        $populer = collect(self::POPULER)
+            ->map(function (string $kata) use ($semua) {
+                $nama = array_map('mb_strtolower', self::DARI_KETERANGAN[$kata]);
+
+                return $semua->first(fn ($b) => in_array(mb_strtolower($b['lengkap'] ?: $b['pendek']), $nama, true));
+            })
+            ->filter()
+            ->values();
+
+        return ['populer' => $populer->all(), 'semua' => $semua->all()];
+    }
+
+    private static function kelompok(string $nama): string
+    {
+        $nama = mb_strtolower($nama);
+
+        return match (true) {
+            in_array($nama, self::DOMPET_DIGITAL, true) => 'Dompet Digital',
+            in_array($nama, self::BANK_DIGITAL, true) => 'Bank Digital',
+            default => 'Bank',
+        };
     }
 
     public static function lengkapiMaster(): void
