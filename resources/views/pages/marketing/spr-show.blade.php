@@ -5,6 +5,7 @@ use App\Models\Master\PromoPenjualan;
 use App\Models\Master\Spr;
 use App\Models\Master\SprRealisasiPembayaran;
 use App\Services\PromoPenjualanService;
+use App\Support\BankPengirim;
 use App\Support\BusinessActivityLogger;
 use App\Support\FileOptimizer;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -34,6 +35,9 @@ new #[Title('Detail SPR')] class extends Component
 
     public string $trxMetode = 'transfer';
 
+    /** Bank pengirim konsumen (Master Bank), sejak 24 Des 2026. */
+    public string $trxBankId = '';
+
     public ?string $trxKeterangan = null;
 
     // Modal Edit Realisasi UM (koreksi kwitansi yg sudah tercatat)
@@ -44,6 +48,11 @@ new #[Title('Detail SPR')] class extends Component
     public string $editRealisasiJumlah = '0';
 
     public string $editRealisasiMetode = 'transfer';
+
+    public string $editRealisasiBankId = '';
+
+    /** Metode tersimpan sebelum dikoreksi — tunai lama boleh dipertahankan. */
+    public ?string $editRealisasiMetodeAwal = null;
 
     public ?string $editRealisasiKeterangan = null;
 
@@ -65,6 +74,10 @@ new #[Title('Detail SPR')] class extends Component
 
     public string $pinaltiMetode = 'transfer';
 
+    public string $pinaltiBankId = '';
+
+    public ?string $pinaltiMetodeAwal = null;
+
     public ?string $pinaltiKeterangan = null;
 
     public ?int $pinaltiHapusId = null;
@@ -85,7 +98,11 @@ new #[Title('Detail SPR')] class extends Component
 
     public string $btJumlah = '0';
 
-    public string $btMetode = 'cash';
+    public string $btMetode = 'transfer';
+
+    public string $btBankId = '';
+
+    public ?string $btMetodeAwal = null;
 
     public ?string $btKeterangan = null;
 
@@ -286,6 +303,7 @@ new #[Title('Detail SPR')] class extends Component
             'rumah.virtualAccount.bank',
             'rumah.biayaTambahanRealisasi.inputBy',
             'rumah.biayaTambahanRealisasi.refundedBy',
+            'rumah.biayaTambahanRealisasi.bank',
             'sales',
             'bankKpr',
             'utjConfirmedBy',
@@ -296,6 +314,7 @@ new #[Title('Detail SPR')] class extends Component
             'promoPenjualan',
             'daftarPromo.promoPenjualan',
             'realisasiPembayaran.inputBy',
+            'realisasiPembayaran.bank',
             'switchedFromSpr.rumah',
             'switchedToSpr.rumah',
             'pemberkasan',
@@ -334,11 +353,20 @@ new #[Title('Detail SPR')] class extends Component
         );
     }
 
+    /**
+     * Metode yang boleh disimpan: Bank Transfer saja (Cash dinonaktifkan 24 Des 2026),
+     * kecuali data lama yang memang tercatat tunai/cash sedang dikoreksi.
+     */
+    private function metodeBoleh(?string $awal): string
+    {
+        return BankPengirim::METODE_BARU.(in_array($awal, ['tunai', 'cash'], true) ? ','.$awal : '');
+    }
+
     public function openTambahTransaksi(): void
     {
         abort_unless(Auth::user()?->can('pembayaran.kelola'), 403);
 
-        $this->reset(['trxTanggal', 'trxJumlah', 'trxMetode', 'trxKeterangan']);
+        $this->reset(['trxTanggal', 'trxJumlah', 'trxMetode', 'trxBankId', 'trxKeterangan']);
         $this->trxTanggal = now()->format('Y-m-d');
         $this->trxMetode = 'transfer';
         $this->resetErrorBag();
@@ -416,12 +444,16 @@ new #[Title('Detail SPR')] class extends Component
         $validated = $this->validate([
             'trxTanggal' => ['required', 'date'],
             'trxJumlah' => ['required', 'numeric', 'min:1'],
-            'trxMetode' => ['required', 'in:transfer,tunai'],
+            'trxMetode' => ['required', 'in:'.BankPengirim::METODE_BARU],
+            'trxBankId' => ['required', 'integer', 'exists:bank,id'],
             'trxKeterangan' => ['nullable', 'string', 'max:500'],
-        ], [], [
+        ], [
+            'trxBankId.required' => 'Pilih bank pengirim konsumen.',
+        ], [
             'trxTanggal' => 'tanggal transaksi',
             'trxJumlah' => 'jumlah transaksi',
             'trxMetode' => 'metode pembayaran',
+            'trxBankId' => 'bank pengirim',
         ]);
 
         // Jumlah dicatat apa adanya, TIDAK dipotong ke sisa UM.
@@ -445,6 +477,7 @@ new #[Title('Detail SPR')] class extends Component
                 'jumlah' => $jumlah,
                 'nomor_kwitansi' => SprRealisasiPembayaran::generateNextNomor(),
                 'metode' => $validated['trxMetode'],
+                'bank_id' => (int) $validated['trxBankId'],
                 'keterangan' => $validated['trxKeterangan'] ?: null,
                 'input_by_user_id' => Auth::id(),
             ]);
@@ -476,6 +509,8 @@ new #[Title('Detail SPR')] class extends Component
         $this->editRealisasiTanggal = $r->tanggal_bayar?->format('Y-m-d');
         $this->editRealisasiJumlah = (string) (int) (float) $r->jumlah;
         $this->editRealisasiMetode = $r->metode ?: 'transfer';
+        $this->editRealisasiMetodeAwal = $this->editRealisasiMetode;
+        $this->editRealisasiBankId = $r->bank_id ? (string) $r->bank_id : '';
         $this->editRealisasiKeterangan = $r->keterangan;
         $this->resetErrorBag();
         Flux::modal('edit-realisasi')->show();
@@ -488,12 +523,16 @@ new #[Title('Detail SPR')] class extends Component
         $validated = $this->validate([
             'editRealisasiTanggal' => ['required', 'date'],
             'editRealisasiJumlah' => ['required', 'numeric', 'min:1'],
-            'editRealisasiMetode' => ['required', 'in:transfer,tunai'],
+            'editRealisasiMetode' => ['required', 'in:'.$this->metodeBoleh($this->editRealisasiMetodeAwal)],
+            'editRealisasiBankId' => ['nullable', 'required_if:editRealisasiMetode,transfer', 'integer', 'exists:bank,id'],
             'editRealisasiKeterangan' => ['nullable', 'string', 'max:500'],
-        ], [], [
+        ], [
+            'editRealisasiBankId.required_if' => 'Pilih bank pengirim konsumen.',
+        ], [
             'editRealisasiTanggal' => 'tanggal',
             'editRealisasiJumlah' => 'jumlah',
             'editRealisasiMetode' => 'metode pembayaran',
+            'editRealisasiBankId' => 'bank pengirim',
         ]);
 
         $r = SprRealisasiPembayaran::where('spr_id', $this->spr->id)
@@ -514,6 +553,7 @@ new #[Title('Detail SPR')] class extends Component
             'tanggal_bayar' => $r->tanggal_bayar?->format('Y-m-d'),
             'jumlah' => (float) $r->jumlah,
             'metode' => $r->metode,
+            'bank' => $r->bank?->nama,
             'keterangan' => $r->keterangan,
         ];
 
@@ -521,6 +561,7 @@ new #[Title('Detail SPR')] class extends Component
             'tanggal_bayar' => $validated['editRealisasiTanggal'],
             'jumlah' => $newJumlah,
             'metode' => $validated['editRealisasiMetode'],
+            'bank_id' => $validated['editRealisasiMetode'] === 'transfer' ? (int) $validated['editRealisasiBankId'] : null,
             'keterangan' => $validated['editRealisasiKeterangan'] ?: null,
         ]);
 
@@ -528,7 +569,7 @@ new #[Title('Detail SPR')] class extends Component
 
         Flux::modal('edit-realisasi')->close();
         $this->loadSpr($this->spr->id);
-        $this->reset(['editRealisasiId', 'editRealisasiTanggal', 'editRealisasiJumlah', 'editRealisasiMetode', 'editRealisasiKeterangan']);
+        $this->reset(['editRealisasiId', 'editRealisasiTanggal', 'editRealisasiJumlah', 'editRealisasiMetode', 'editRealisasiBankId', 'editRealisasiMetodeAwal', 'editRealisasiKeterangan']);
 
         Flux::toast(
             variant: $lebihSetelahEdit > 0 ? 'warning' : 'success',
@@ -614,7 +655,7 @@ new #[Title('Detail SPR')] class extends Component
     {
         abort_unless($this->bolehKelolaPinalti(), 403);
 
-        $this->reset(['pinaltiEditId', 'pinaltiJenis', 'pinaltiJumlah', 'pinaltiMetode', 'pinaltiKeterangan']);
+        $this->reset(['pinaltiEditId', 'pinaltiJenis', 'pinaltiJumlah', 'pinaltiMetode', 'pinaltiBankId', 'pinaltiMetodeAwal', 'pinaltiKeterangan']);
         $this->pinaltiTanggal = now()->format('Y-m-d');
         $this->resetErrorBag();
         Flux::modal('biaya-pinalti')->show();
@@ -630,6 +671,8 @@ new #[Title('Detail SPR')] class extends Component
         $this->pinaltiTanggal = $r->tanggal_bayar?->format('Y-m-d');
         $this->pinaltiJumlah = (string) (int) $r->jumlah;
         $this->pinaltiMetode = $r->metode ?: 'transfer';
+        $this->pinaltiMetodeAwal = $this->pinaltiMetode;
+        $this->pinaltiBankId = $r->bank_id ? (string) $r->bank_id : '';
         $this->pinaltiKeterangan = $r->keterangan;
         $this->resetErrorBag();
         Flux::modal('biaya-pinalti')->show();
@@ -644,13 +687,17 @@ new #[Title('Detail SPR')] class extends Component
             'pinaltiJenis' => ['required', 'in:'.implode(',', array_keys(SprRealisasiPembayaran::JENIS_PINALTI))],
             'pinaltiTanggal' => ['required', 'date'],
             'pinaltiJumlah' => ['required', 'numeric', 'min:1'],
-            'pinaltiMetode' => ['required', 'in:transfer,tunai'],
+            'pinaltiMetode' => ['required', 'in:'.$this->metodeBoleh($this->pinaltiEditId ? $this->pinaltiMetodeAwal : null)],
+            'pinaltiBankId' => ['nullable', 'required_if:pinaltiMetode,transfer', 'integer', 'exists:bank,id'],
             'pinaltiKeterangan' => ['nullable', 'string', 'max:500'],
-        ], [], [
+        ], [
+            'pinaltiBankId.required_if' => 'Pilih bank pengirim konsumen.',
+        ], [
             'pinaltiJenis' => 'jenis biaya',
             'pinaltiTanggal' => 'tanggal bayar',
             'pinaltiJumlah' => 'nominal',
             'pinaltiMetode' => 'metode pembayaran',
+            'pinaltiBankId' => 'bank pengirim',
         ]);
 
         $isi = [
@@ -658,6 +705,7 @@ new #[Title('Detail SPR')] class extends Component
             'tanggal_bayar' => $validated['pinaltiTanggal'],
             'jumlah' => (float) $validated['pinaltiJumlah'],
             'metode' => $validated['pinaltiMetode'],
+            'bank_id' => $validated['pinaltiMetode'] === 'transfer' ? (int) $validated['pinaltiBankId'] : null,
             'keterangan' => $validated['pinaltiKeterangan'] ?: null,
         ];
 
@@ -667,6 +715,7 @@ new #[Title('Detail SPR')] class extends Component
                 'tanggal_bayar' => $r->tanggal_bayar?->toDateString(),
                 'jumlah' => (float) $r->jumlah,
                 'metode' => $r->metode,
+                'bank' => $r->bank?->nama,
                 'keterangan' => $r->keterangan,
             ];
             $r->update($isi);
@@ -685,7 +734,7 @@ new #[Title('Detail SPR')] class extends Component
         }
 
         Flux::modal('biaya-pinalti')->close();
-        $this->reset(['pinaltiEditId', 'pinaltiJenis', 'pinaltiJumlah', 'pinaltiMetode', 'pinaltiKeterangan']);
+        $this->reset(['pinaltiEditId', 'pinaltiJenis', 'pinaltiJumlah', 'pinaltiMetode', 'pinaltiBankId', 'pinaltiMetodeAwal', 'pinaltiKeterangan']);
         $this->loadSpr($this->spr->id);
         Flux::toast(variant: 'success', text: $pesan);
     }
@@ -733,9 +782,9 @@ new #[Title('Detail SPR')] class extends Component
     public function openInputBiayaTambahan(): void
     {
         abort_unless(Auth::user()?->can('biayatambahan.kelola'), 403);
-        $this->reset(['btEditId', 'btNomorKuitansi', 'btJumlah', 'btMetode', 'btKeterangan']);
+        $this->reset(['btEditId', 'btNomorKuitansi', 'btJumlah', 'btMetode', 'btBankId', 'btMetodeAwal', 'btKeterangan']);
         $this->btTanggal = now()->format('Y-m-d');
-        $this->btMetode = 'cash';
+        $this->btMetode = BankPengirim::METODE_BARU;
         $sisa = (float) ($this->spr->rumah?->sisa_biaya_tambahan ?? 0);
         $this->btJumlah = (string) $sisa; // default = sisa yg belum lunas
         // Auto-fill nomor kuitansi berikutnya (cross-tabel UM + biaya tambahan — 1 buku fisik)
@@ -756,6 +805,8 @@ new #[Title('Detail SPR')] class extends Component
         $this->btNomorKuitansi = (string) $r->nomor_kuitansi;
         $this->btJumlah = (string) (float) $r->jumlah;
         $this->btMetode = $r->metode;
+        $this->btMetodeAwal = $r->metode;
+        $this->btBankId = $r->bank_id ? (string) $r->bank_id : '';
         $this->btKeterangan = $r->keterangan;
         $this->resetErrorBag();
         Flux::modal('input-biaya-tambahan')->show();
@@ -768,13 +819,17 @@ new #[Title('Detail SPR')] class extends Component
             'btTanggal' => ['required', 'date'],
             'btNomorKuitansi' => ['required', 'string', 'max:50'],
             'btJumlah' => ['required', 'numeric', 'min:1'],
-            'btMetode' => ['required', 'in:cash,transfer'],
+            'btMetode' => ['required', 'in:'.$this->metodeBoleh($this->btEditId ? $this->btMetodeAwal : null)],
+            'btBankId' => ['nullable', 'required_if:btMetode,transfer', 'integer', 'exists:bank,id'],
             'btKeterangan' => ['nullable', 'string', 'max:500'],
+        ], messages: [
+            'btBankId.required_if' => 'Pilih bank pengirim konsumen.',
         ], attributes: [
             'btTanggal' => 'tanggal bayar',
             'btNomorKuitansi' => 'nomor kuitansi',
             'btJumlah' => 'jumlah',
             'btMetode' => 'metode',
+            'btBankId' => 'bank pengirim',
             'btKeterangan' => 'keterangan',
         ]);
 
@@ -802,6 +857,7 @@ new #[Title('Detail SPR')] class extends Component
             'nomor_kuitansi' => $validated['btNomorKuitansi'],
             'jumlah' => (float) $validated['btJumlah'],
             'metode' => $validated['btMetode'],
+            'bank_id' => $validated['btMetode'] === 'transfer' ? (int) $validated['btBankId'] : null,
             'keterangan' => $validated['btKeterangan'] ?: null,
             'input_by_user_id' => Auth::id(),
         ];
@@ -820,7 +876,7 @@ new #[Title('Detail SPR')] class extends Component
 
         Flux::modal('input-biaya-tambahan')->close();
         $this->loadSpr($this->spr->id);
-        $this->reset(['btEditId', 'btNomorKuitansi', 'btJumlah', 'btKeterangan']);
+        $this->reset(['btEditId', 'btNomorKuitansi', 'btJumlah', 'btBankId', 'btMetodeAwal', 'btKeterangan']);
         Flux::toast(variant: 'success', text: $msg);
     }
 
@@ -831,7 +887,7 @@ new #[Title('Detail SPR')] class extends Component
             'Tanggal bayar' => $r->tanggal_bayar?->format('d/m/Y'),
             'Nomor kuitansi' => (string) $r->nomor_kuitansi,
             'Jumlah' => 'Rp '.number_format((float) $r->jumlah, 0, ',', '.'),
-            'Metode' => $r->metode,
+            'Metode' => $r->labelMetode(),
             'Keterangan' => $r->keterangan,
         ];
     }
@@ -938,7 +994,7 @@ new #[Title('Detail SPR')] class extends Component
     // dengan kwitansi historis (yg dulu di SPR ini, sekarang link via switching_id).
     // Dilakukan di render (bukan di mount) supaya selalu fresh & lolos Livewire dehydrate.
     if ($spr->switched_to_spr_id) {
-        $spr->setRelation('realisasiPembayaran', $spr->realisasiHistoris()->load('inputBy'));
+        $spr->setRelation('realisasiPembayaran', $spr->realisasiHistoris()->load('inputBy', 'bank'));
     }
 
     $prospect = $spr->prospectCustomer;
@@ -2032,7 +2088,7 @@ new #[Title('Detail SPR')] class extends Component
                                                 <span class="font-mono text-zinc-400">—</span>
                                             @endif
                                             <span class="text-zinc-500">·</span>
-                                            <span class="text-zinc-500">{{ $r->tanggal_bayar?->format('d/m/Y') }}</span>
+                                            <span class="text-zinc-500">{{ $r->tanggal_bayar?->format('d/m/Y') }}</span>@if ($r->bank)<span class="text-zinc-400"> · {{ \App\Support\BankPengirim::singkat($r->bank->nama) }}</span>@endif
                                         </div>
                                         <span class="font-mono font-bold tabular-nums text-purple-700 dark:text-purple-300">{{ $fmt($r->jumlah) }}</span>
                                     </div>
@@ -2085,7 +2141,7 @@ new #[Title('Detail SPR')] class extends Component
                                                     <span class="text-zinc-400">—</span>
                                                 @endif
                                             </td>
-                                            <td class="py-1">{{ $r->tanggal_bayar?->format('d/m/Y') }}</td>
+                                            <td class="py-1">{{ $r->tanggal_bayar?->format('d/m/Y') }}@if ($r->bank)<span class="text-zinc-400"> · {{ \App\Support\BankPengirim::singkat($r->bank->nama) }}</span>@endif</td>
                                             <td class="py-1 text-right font-mono tabular-nums">{{ $fmt($r->jumlah) }}</td>
                                             @if ($canEditRealisasi)
                                                 <td class="py-1 text-right">
@@ -2235,7 +2291,7 @@ new #[Title('Detail SPR')] class extends Component
                                     <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
                                         @foreach ($pinalti as $r)
                                             <tr wire:key="pinalti-{{ $r->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
-                                                <td class="whitespace-nowrap px-3 py-1.5">{{ $r->tanggal_bayar?->format('d/m/Y') }}</td>
+                                                <td class="whitespace-nowrap px-3 py-1.5">{{ $r->tanggal_bayar?->format('d/m/Y') }}@if ($r->bank)<span class="text-zinc-400"> · {{ \App\Support\BankPengirim::singkat($r->bank->nama) }}</span>@endif</td>
                                                 <td class="whitespace-nowrap px-3 py-1.5 font-semibold">{{ \App\Models\Master\SprRealisasiPembayaran::JENIS_PINALTI[$r->jenis] }}</td>
                                                 <td class="whitespace-nowrap px-3 py-1.5 font-mono">
                                                     <a href="{{ route('marketing.spr.kuitansi', ['id' => $spr->id, 'realisasiId' => $r->id]) }}"
@@ -2357,7 +2413,7 @@ new #[Title('Detail SPR')] class extends Component
                                             <td class="px-3 py-1.5 whitespace-nowrap text-right font-mono tabular-nums font-semibold">{{ $fmt($r->jumlah) }}</td>
                                             <td class="px-3 py-1.5 whitespace-nowrap">
                                                 <flux:badge color="{{ $r->metode === 'cash' ? 'zinc' : 'blue' }}" size="sm">
-                                                    {{ \App\Models\Master\BiayaTambahanRealisasi::METODE[$r->metode] ?? $r->metode }}
+                                                    {{ $r->labelMetode() }}
                                                 </flux:badge>
                                             </td>
                                             <td class="px-3 py-1.5 max-w-xs truncate" title="{{ $r->keterangan }}">
@@ -2491,25 +2547,11 @@ new #[Title('Detail SPR')] class extends Component
                     </button>
                     @endif
 
-                    <div>
-                        <flux:label class="mb-2 block">{{ __('Metode Pembayaran') }}</flux:label>
-                        <div class="grid grid-cols-2 gap-2">
-                            @foreach (['transfer' => 'Transfer', 'tunai' => 'Tunai'] as $key => $label)
-                                <label @class([
-                                    'flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold transition',
-                                    'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300' => $trxMetode === $key,
-                                    'border-zinc-200 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300' => $trxMetode !== $key,
-                                ])>
-                                    <input type="radio" wire:model="trxMetode" value="{{ $key }}" class="accent-emerald-600" />
-                                    {{ $label }}
-                                </label>
-                            @endforeach
-                        </div>
-                    </div>
+                    <x-metode-bank metode="trxMetode" bank="trxBankId" :nilai="$trxMetode" />
 
                     <flux:field>
                         <flux:label>{{ __('Keterangan') }} <span class="text-xs font-normal text-zinc-500">— opsional</span></flux:label>
-                        <flux:textarea wire:model="trxKeterangan" rows="2" placeholder="Contoh: transfer BCA / cash di kasir" />
+                        <flux:textarea wire:model="trxKeterangan" rows="2" placeholder="Contoh: pelunasan termin 2" />
                         <flux:error name="trxKeterangan" />
                     </flux:field>
 
@@ -2553,25 +2595,12 @@ new #[Title('Detail SPR')] class extends Component
                     </flux:field>
                 </div>
 
-                <div>
-                    <flux:label class="mb-2 block">{{ __('Metode Pembayaran') }}</flux:label>
-                    <div class="grid grid-cols-2 gap-2">
-                        @foreach (['transfer' => 'Transfer', 'tunai' => 'Tunai'] as $key => $label)
-                            <label @class([
-                                'flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold transition',
-                                'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300' => $editRealisasiMetode === $key,
-                                'border-zinc-200 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300' => $editRealisasiMetode !== $key,
-                            ])>
-                                <input type="radio" wire:model="editRealisasiMetode" value="{{ $key }}" class="accent-amber-600" />
-                                {{ $label }}
-                            </label>
-                        @endforeach
-                    </div>
-                </div>
+                <x-metode-bank metode="editRealisasiMetode" bank="editRealisasiBankId" :nilai="$editRealisasiMetode"
+                               :lama="in_array($editRealisasiMetodeAwal, ['tunai', 'cash'], true) ? $editRealisasiMetodeAwal : null" />
 
                 <flux:field>
                     <flux:label>{{ __('Keterangan') }} <span class="text-xs font-normal text-zinc-500">— opsional</span></flux:label>
-                    <flux:textarea wire:model="editRealisasiKeterangan" rows="2" placeholder="Contoh: transfer BCA / cash di kasir" />
+                    <flux:textarea wire:model="editRealisasiKeterangan" rows="2" placeholder="Contoh: pelunasan termin 2" />
                     <flux:error name="editRealisasiKeterangan" />
                 </flux:field>
 
@@ -2669,14 +2698,8 @@ new #[Title('Detail SPR')] class extends Component
                     </flux:field>
                 </div>
 
-                <flux:field>
-                    <flux:label>{{ __('Metode') }} <span class="text-rose-500">*</span></flux:label>
-                    <flux:select wire:model="pinaltiMetode">
-                        <flux:select.option value="transfer">{{ __('Transfer') }}</flux:select.option>
-                        <flux:select.option value="tunai">{{ __('Tunai') }}</flux:select.option>
-                    </flux:select>
-                    <flux:error name="pinaltiMetode" />
-                </flux:field>
+                <x-metode-bank metode="pinaltiMetode" bank="pinaltiBankId" :nilai="$pinaltiMetode"
+                               :lama="$pinaltiEditId && in_array($pinaltiMetodeAwal, ['tunai', 'cash'], true) ? $pinaltiMetodeAwal : null" />
 
                 <flux:field>
                     <flux:label>{{ __('Keterangan') }}</flux:label>
@@ -2746,16 +2769,10 @@ new #[Title('Detail SPR')] class extends Component
                         <flux:description>Sisa: Rp {{ number_format((float) ($spr->rumah?->sisa_biaya_tambahan ?? 0), 0, ',', '.') }}</flux:description>
                         <flux:error name="btJumlah" />
                     </flux:field>
-                    <flux:field>
-                        <flux:label>{{ __('Metode') }} <span class="text-rose-500">*</span></flux:label>
-                        <flux:select wire:model="btMetode">
-                            @foreach (\App\Models\Master\BiayaTambahanRealisasi::METODE as $k => $l)
-                                <flux:select.option value="{{ $k }}">{{ $l }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
-                        <flux:error name="btMetode" />
-                    </flux:field>
                 </div>
+
+                <x-metode-bank metode="btMetode" bank="btBankId" :nilai="$btMetode"
+                               :lama="$btEditId && in_array($btMetodeAwal, ['tunai', 'cash'], true) ? $btMetodeAwal : null" />
 
                 <flux:field>
                     <flux:label>{{ __('Keterangan') }}</flux:label>

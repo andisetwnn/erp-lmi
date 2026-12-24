@@ -8,6 +8,7 @@ use App\Models\Master\SalesGrup;
 use App\Models\Master\Spr;
 use App\Models\Master\SprRealisasiPembayaran;
 use App\Models\Master\SprSwitching;
+use App\Support\BankPengirim;
 use App\Support\LaporanSopFormat;
 use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -213,7 +214,7 @@ class LaporanExport implements FromArray, WithHeadings, WithStyles, WithTitle
 
     private function rowsRealisasi(): array
     {
-        $q = SprRealisasiPembayaran::query()->with(['spr.prospectCustomer', 'spr.sales', 'spr.rumah', 'inputBy']);
+        $q = SprRealisasiPembayaran::query()->with(['spr.prospectCustomer', 'spr.sales', 'spr.rumah', 'inputBy', 'bank']);
         if ($this->from && $this->to) {
             $q->whereBetween('tanggal_bayar', [$this->from, $this->to]);
         }
@@ -247,7 +248,7 @@ class LaporanExport implements FromArray, WithHeadings, WithStyles, WithTitle
             ($r->spr?->rumah?->kode_unit ?? ''),
             $r->spr?->sales?->nama,
             $r->labelSingkat(),
-            ucfirst($r->metode),
+            BankPengirim::labelMetode($r->metode, BankPengirim::singkat($r->bank?->nama)),
             (float) $r->jumlah,
             $r->keterangan,
             $r->inputBy?->name,

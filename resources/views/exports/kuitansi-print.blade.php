@@ -60,7 +60,8 @@
 
     $nominal = (float) $realisasi->jumlah;
     $terbilang = strtoupper(trim(kuitansi_terbilang((int) $nominal))).' RUPIAH';
-    $tunai = $realisasi->metode === 'tunai';
+    $tunai = in_array($realisasi->metode, ['tunai', 'cash'], true);
+    $bankPengirim = \App\Support\BankPengirim::singkat($realisasi->bank?->nama);
 
     $namaPerusahaan = strtoupper($perusahaan?->nama ?? 'PT Langit Membangun Indonesia');
     $namaProyek = $proyek?->nama_proyek ?? 'Grha Aryana';
@@ -213,7 +214,7 @@
                 <div class="kotak-transfer">
                     <div class="baris-transfer">
                         <div class="label">Metode Bayar :</div>
-                        <div class="garis nilai">{{ $tunai ? 'Tunai' : 'Transfer' }}</div>
+                        <div class="garis nilai">{{ $tunai ? 'Tunai' : 'Transfer'.($bankPengirim ? ' · '.$bankPengirim : '') }}</div>
                     </div>
                     <div class="baris-transfer">
                         <div class="label">{{ $tunai ? 'Tanggal Bayar' : 'Tanggal Transfer' }} :</div>

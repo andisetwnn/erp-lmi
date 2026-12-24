@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Master\Bank;
 use App\Models\Master\Booking;
 use App\Models\Master\PromoPenjualan;
 use App\Models\Master\PromoPenjualanTingkat;
@@ -318,6 +319,7 @@ it('mengusulkan nominal UTJ setelah promo saat Finance konfirmasi', function () 
         // Input tanggal bawaan browser — Flatpickr tanpa wire:ignore merusak isinya.
         ->assertSeeHtml('type="date"')
         ->set('confirmTanggalTransaksi', '2026-11-10')
+        ->set('confirmBankId', (string) Bank::create(['nama' => 'Bank Central Asia (BCA)'])->id)
         ->call('submitKonfirmasi')
         ->assertHasNoErrors();
 

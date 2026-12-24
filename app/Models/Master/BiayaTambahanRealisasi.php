@@ -3,6 +3,7 @@
 namespace App\Models\Master;
 
 use App\Models\User;
+use App\Support\BankPengirim;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -17,6 +18,7 @@ class BiayaTambahanRealisasi extends Model
         'nomor_kuitansi',
         'jumlah',
         'metode',
+        'bank_id',
         'keterangan',
         'is_refunded',
         'refunded_at',
@@ -34,12 +36,24 @@ class BiayaTambahanRealisasi extends Model
 
     public const METODE = [
         'cash' => 'Cash',
-        'transfer' => 'Transfer',
+        'transfer' => 'Bank Transfer',
     ];
 
     public function rumah(): BelongsTo
     {
         return $this->belongsTo(Rumah::class);
+    }
+
+    /** Bank pengirim konsumen (sejak 24 Des 2026). */
+    public function bank(): BelongsTo
+    {
+        return $this->belongsTo(Bank::class);
+    }
+
+    /** "Bank Transfer · BCA", "Cash". */
+    public function labelMetode(): string
+    {
+        return BankPengirim::labelMetode($this->metode, BankPengirim::singkat($this->bank?->nama));
     }
 
     public function spr(): BelongsTo

@@ -3,6 +3,7 @@
 namespace App\Models\Master;
 
 use App\Models\User;
+use App\Support\BankPengirim;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -37,6 +38,7 @@ class SprRealisasiPembayaran extends Model
         'jumlah',
         'nomor_kwitansi',
         'metode',
+        'bank_id',
         'keterangan',
         'input_by_user_id',
     ];
@@ -45,6 +47,18 @@ class SprRealisasiPembayaran extends Model
         'tanggal_bayar' => 'date',
         'jumlah' => 'decimal:2',
     ];
+
+    /** Bank pengirim konsumen (sejak 24 Des 2026). */
+    public function bank(): BelongsTo
+    {
+        return $this->belongsTo(Bank::class);
+    }
+
+    /** "Bank Transfer · BCA", "Tunai". */
+    public function labelMetode(): string
+    {
+        return BankPengirim::labelMetode($this->metode, BankPengirim::singkat($this->bank?->nama));
+    }
 
     public function spr(): BelongsTo
     {

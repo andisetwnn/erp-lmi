@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Master\Bank;
 use App\Models\Master\BankKpr;
 use App\Models\Master\Booking;
 use App\Models\Master\Coa;
@@ -205,6 +206,7 @@ it('mencatat pembayaran dan koreksi biaya tambahan', function () {
         ->call('openInputBiayaTambahan')
         ->set('btJumlah', '2000000')
         ->set('btMetode', 'transfer')
+        ->set('btBankId', (string) Bank::create(['nama' => 'Bank Central Asia (BCA)'])->id)
         ->call('saveBiayaTambahan')
         ->assertHasNoErrors();
 

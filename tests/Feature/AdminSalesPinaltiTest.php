@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Master\Bank;
 use App\Models\Master\Booking;
 use App\Models\Master\ProspectCustomer;
 use App\Models\Master\Proyek;
@@ -119,6 +120,7 @@ it('mencatat biaya ganti nama dengan nomor kuitansi seri UM', function () {
         ->set('pinaltiJenis', 'ganti_nama')
         ->set('pinaltiJumlah', '500000')
         ->set('pinaltiMetode', 'transfer')
+        ->set('pinaltiBankId', (string) Bank::create(['nama' => 'Bank Central Asia (BCA)'])->id)
         ->call('simpanPinalti')
         ->assertHasNoErrors();
 
@@ -155,6 +157,7 @@ it('mengubah biaya pinalti tanpa mengganti nomor kuitansi', function () {
         ->call('openEditPinalti', $p->id)
         ->assertSet('pinaltiJenis', 'pindah_kavling')
         ->set('pinaltiJumlah', '1500000')
+        ->set('pinaltiBankId', (string) Bank::create(['nama' => 'Bank Central Asia (BCA)'])->id)
         ->call('simpanPinalti')
         ->assertHasNoErrors();
 

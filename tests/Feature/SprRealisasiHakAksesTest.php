@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Master\Bank;
 use App\Models\Master\Booking;
 use App\Models\Master\ProspectCustomer;
 use App\Models\Master\Proyek;
@@ -115,6 +116,7 @@ it('tetap membolehkan Keuangan mencatat pembayaran', function () {
         ->set('trxTanggal', now()->toDateString())
         ->set('trxJumlah', '5000000')
         ->set('trxMetode', 'transfer')
+        ->set('trxBankId', (string) Bank::create(['nama' => 'Bank Central Asia (BCA)'])->id)
         ->call('saveTransaksi')
         ->assertHasNoErrors();
 

@@ -404,11 +404,12 @@ class BusinessActivityLogger
      * Realisasi pembayaran di-edit (biasanya koreksi typo nominal / tanggal).
      * Old values disimpan di properties supaya bisa di-audit siapa ubah apa dari nilai berapa.
      *
-     * @param  array{tanggal_bayar: ?string, jumlah: float, metode: ?string, keterangan: ?string}  $old
+     * @param  array{tanggal_bayar: ?string, jumlah: float, metode: ?string, bank?: ?string, keterangan: ?string}  $old
      */
     public static function realisasiUpdated(SprRealisasiPembayaran $realisasi, array $old): void
     {
         $realisasi->loadMissing('spr.prospectCustomer');
+        $realisasi->load('bank');
         $spr = $realisasi->spr;
         $customer = $spr?->prospectCustomer?->nama_lengkap ?? '—';
         $nominalBaru = 'Rp '.number_format((float) $realisasi->jumlah, 0, ',', '.');
@@ -429,6 +430,7 @@ class BusinessActivityLogger
                     'tanggal_bayar' => $realisasi->tanggal_bayar?->format('Y-m-d'),
                     'jumlah' => (float) $realisasi->jumlah,
                     'metode' => $realisasi->metode,
+                    'bank' => $realisasi->bank?->nama,
                     'keterangan' => $realisasi->keterangan,
                 ],
             ])

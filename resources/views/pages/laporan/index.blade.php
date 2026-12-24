@@ -356,7 +356,7 @@ public function setPeriod(string $p): void
 
     private function dataRealisasi($from, $to): array
     {
-        $q = SprRealisasiPembayaran::query()->with(['spr.prospectCustomer', 'spr.sales', 'spr.rumah'])
+        $q = SprRealisasiPembayaran::query()->with(['spr.prospectCustomer', 'spr.sales', 'spr.rumah', 'bank'])
             ->whereBetween('tanggal_bayar', [$from, $to]);
         if ($this->filterProyek) {
             $q->whereHas('spr.rumah', fn ($r) => $r->where('proyek_id', $this->filterProyek));
@@ -1254,7 +1254,7 @@ public function setPeriod(string $p): void
                                         @endphp
                                         <span class="rounded bg-{{ $badge }}-100 px-1.5 py-0.5 text-[10px] font-semibold text-{{ $badge }}-700">{{ $jenisLabel }}</span>
                                     </td>
-                                    <td class="px-3 py-2">{{ ucfirst($r->metode ?? '—') }}</td>
+                                    <td class="px-3 py-2">{{ $r->metode ? \App\Support\BankPengirim::labelMetode($r->metode, \App\Support\BankPengirim::singkat($r->bank?->nama)) : '—' }}</td>
                                     <td class="px-3 py-2 text-right font-mono font-bold tabular-nums">{{ $fmt($r->jumlah) }}</td>
                                 </tr>
                             @endforeach

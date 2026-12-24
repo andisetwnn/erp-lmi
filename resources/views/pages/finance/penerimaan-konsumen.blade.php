@@ -5,6 +5,7 @@ use App\Models\Master\Spr;
 use App\Models\Master\SprRealisasiPembayaran;
 use App\Models\Master\SprTerminPembayaran;
 use App\Services\PromoPenjualanService;
+use App\Support\BankPengirim;
 use App\Support\BusinessActivityLogger;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -50,6 +51,9 @@ new #[Title('Penerimaan Konsumen')] class extends Component
 
     public ?string $confirmCatatan = null;
 
+    /** Bank pengirim konsumen (Master Bank), sejak 24 Des 2026. */
+    public string $confirmBankId = '';
+
     protected function defaultSortBy(): ?string
     {
         return 'created_at';
@@ -87,6 +91,7 @@ new #[Title('Penerimaan Konsumen')] class extends Component
         // Usulan nominal = yang memang ditransfer konsumen, sudah dikurangi promo booking fee.
         $this->confirmNominalAktual = (string) $spr->utjKonsumen();
         $this->confirmCatatan = null;
+        $this->confirmBankId = '';
         $this->resetErrorBag();
         Flux::modal('konfirmasi-utj')->show();
     }
@@ -99,10 +104,14 @@ new #[Title('Penerimaan Konsumen')] class extends Component
             'confirmTanggalTransaksi' => ['required', 'date'],
             'confirmNominalAktual' => ['required', 'numeric', 'min:0'],
             'confirmCatatan' => ['nullable', 'string', 'max:500'],
-        ], [], [
+            'confirmBankId' => ['required', 'integer', 'exists:bank,id'],
+        ], [
+            'confirmBankId.required' => 'Pilih bank pengirim konsumen.',
+        ], [
             'confirmTanggalTransaksi' => 'tanggal transaksi',
             'confirmNominalAktual' => 'nominal aktual',
             'confirmCatatan' => 'catatan',
+            'confirmBankId' => 'bank pengirim',
         ]);
 
         $spr = Spr::findOrFail($this->confirmSprId);
@@ -132,7 +141,8 @@ new #[Title('Penerimaan Konsumen')] class extends Component
                     'tanggal_bayar' => $validated['confirmTanggalTransaksi'],
                     'jumlah' => (float) $validated['confirmNominalAktual'],
                     'nomor_kwitansi' => SprRealisasiPembayaran::generateNextNomor(),
-                    'metode' => 'transfer',
+                    'metode' => BankPengirim::METODE_BARU,
+                    'bank_id' => (int) $validated['confirmBankId'],
                     'keterangan' => trim('UTJ dikonfirmasi Finance'.($validated['confirmCatatan'] ? ' · '.$validated['confirmCatatan'] : '')),
                     'input_by_user_id' => Auth::id(),
                 ]);
@@ -165,7 +175,7 @@ new #[Title('Penerimaan Konsumen')] class extends Component
             duration: 8000,
         );
 
-        $this->reset(['confirmSprId', 'confirmTanggalTransaksi', 'confirmNominalAktual', 'confirmCatatan']);
+        $this->reset(['confirmSprId', 'confirmTanggalTransaksi', 'confirmNominalAktual', 'confirmCatatan', 'confirmBankId']);
     }
 
     public function with(): array
@@ -484,6 +494,8 @@ new #[Title('Penerimaan Konsumen')] class extends Component
                             </flux:field>
                         </div>
                     </div>
+
+                    <x-metode-bank metode="confirmMetode" bank="confirmBankId" />
 
                     @if ($promoTerlewat)
                         <div class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">

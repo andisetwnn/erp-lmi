@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Master\Bank;
 use App\Models\Master\Booking;
 use App\Models\Master\ProspectCustomer;
 use App\Models\Master\Proyek;
@@ -83,6 +84,7 @@ it('mencatat jumlah apa adanya, tidak dipangkas ke sisa UM', function () {
         ->set('trxTanggal', now()->toDateString())
         ->set('trxJumlah', '15500000')
         ->set('trxMetode', 'transfer')
+        ->set('trxBankId', (string) Bank::create(['nama' => 'Bank Central Asia (BCA)'])->id)
         ->call('saveTransaksi')
         ->assertHasNoErrors();
 
@@ -129,7 +131,7 @@ it('masih bisa menambah transaksi walau UM sudah lunas', function () {
         ->call('openTambahTransaksi')
         ->set('trxTanggal', now()->toDateString())
         ->set('trxJumlah', '500000')
-        ->set('trxMetode', 'tunai')
+        ->set('trxBankId', (string) Bank::create(['nama' => 'Bank Central Asia (BCA)'])->id)
         ->call('saveTransaksi')
         ->assertHasNoErrors();
 
@@ -147,6 +149,7 @@ it('membolehkan edit realisasi jadi melebihi kewajiban', function () {
     halamanUm($this->spr->id)
         ->call('openEditRealisasi', $r->id)
         ->set('editRealisasiJumlah', '15500000')
+        ->set('editRealisasiBankId', (string) Bank::create(['nama' => 'Bank Central Asia (BCA)'])->id)
         ->call('saveEditRealisasi')
         ->assertHasNoErrors();
 
