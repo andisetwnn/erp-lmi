@@ -1,7 +1,11 @@
 <?php
 
+use App\Models\Master\Booking;
+use App\Models\Master\ProspectCustomer;
 use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
+use App\Models\Master\Sales;
+use App\Models\Master\Spr;
 use App\Models\Master\TipeRumah;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,9 +16,10 @@ uses(RefreshDatabase::class);
 /**
  * Pindah tipe beberapa unit sekaligus di Master Rumah.
  *
- * Dibatasi ke unit yang masih available. Unit yang sudah booking atau terjual
- * punya SPR yang harga, uang muka, dan plafon KPR-nya diturunkan dari tipe ini —
- * memindahkannya berarti menggeser dasar perjanjian yang sudah ditandatangani.
+ * Dibatasi ke unit available atau draft (sejak 24 Des 2026) yang tidak punya SPR
+ * berjalan. Unit yang sudah booking atau terjual punya SPR yang harga, uang muka,
+ * dan plafon KPR-nya diturunkan dari tipe ini — memindahkannya berarti menggeser
+ * dasar perjanjian yang sudah ditandatangani.
  */
 beforeEach(function () {
     $this->seed();
@@ -48,6 +53,28 @@ function proyekLainnya(string $nama, string $kode): Proyek
         'desa' => 'Sukamaju', 'kelurahan' => 'Sukamaju',
         'kecamatan' => 'Cibinong', 'kota_kabupaten' => 'Bogor',
         'kode_surat' => $kode, 'kode_akuntansi' => $kode, 'kode_virtual_account' => $kode,
+    ]);
+}
+
+function sprPindah(Rumah $rumah, string $status): Spr
+{
+    $sales = Sales::firstOrCreate(['kode' => 'SLS-PT'], [
+        'nama' => 'Sales Pindah Tipe', 'is_aktif' => true, 'dbos_username' => 'sales-pt', 'dbos_password' => 'rahasia123',
+    ]);
+    $prospect = ProspectCustomer::create([
+        'sales_id' => $sales->id, 'proyek_id' => test()->proyek->id,
+        'nama_lengkap' => 'KONSUMEN '.$rumah->nomor_unit, 'hp' => '628100006666', 'sumber' => 'Walk-in', 'status' => 'finish',
+    ]);
+    $booking = Booking::create([
+        'sales_id' => $sales->id, 'proyek_id' => test()->proyek->id, 'prospect_customer_id' => $prospect->id,
+        'rumah_id' => $rumah->id, 'tanggal_booking' => now(), 'tanggal_expired' => now()->addDay(), 'status' => 'sukses',
+    ]);
+
+    return Spr::create([
+        'booking_id' => $booking->id, 'sales_id' => $sales->id, 'prospect_customer_id' => $prospect->id,
+        'rumah_id' => $rumah->id, 'kategori' => 'subsidi', 'nomor_spr' => 'SPR/2026/12/PT'.$rumah->id,
+        'tanggal_spr' => '2026-12-01', 'jenis_pembayaran' => 'kpr', 'status' => $status,
+        'harga_jual' => 198_000_000, 'total_harga' => 198_000_000, 'nilai_kpr' => 179_000_000, 'um_net' => 10_000_000,
     ]);
 }
 
@@ -99,17 +126,41 @@ it('tetap memindahkan yang available walau pilihannya tercampur', function () {
         ->and($terjual->fresh()->tipe_rumah_id)->toBe($this->tipeLama->id);
 });
 
-it('tidak menyentuh unit draft', function () {
-    // Draft belum diluncurkan; tipenya diatur lewat form unit, bukan lewat
-    // pemindahan massal yang ditujukan untuk stok yang sudah dipasarkan.
+it('memindahkan unit draft juga', function () {
+    // 24 Des 2026: unit yang belum dirilis pun boleh dipindah massal — belum ada
+    // SPR yang harganya diturunkan dari tipe ini.
     $draft = unitPindah('07', 'draft');
 
     halamanRumah()
+        ->assertSeeHtml('value="'.$draft->id.'" wire:model.live="terpilih"')
         ->set('terpilih', [$draft->id])
         ->set('pindah_tipe_id', $this->tipeBaru->id)
         ->call('simpanPindahTipe');
 
-    expect($draft->fresh()->tipe_rumah_id)->toBe($this->tipeLama->id);
+    expect($draft->fresh()->tipe_rumah_id)->toBe($this->tipeBaru->id);
+});
+
+it('menolak unit draft atau available yang masih punya SPR berjalan', function () {
+    $draft = unitPindah('13', 'draft');
+    $available = unitPindah('14');
+    $sprBatal = unitPindah('15');
+    sprPindah($draft, 'approved');
+    sprPindah($available, 'submitted');
+    sprPindah($sprBatal, 'cancelled');
+    // Status unit dikembalikan langsung — yang diuji penjaga SPR-nya, bukan statusnya.
+    Rumah::whereKey($draft->id)->update(['status' => 'draft']);
+    Rumah::whereKey([$available->id, $sprBatal->id])->update(['status' => 'available']);
+
+    halamanRumah()
+        ->assertDontSeeHtml('value="'.$draft->id.'" wire:model.live="terpilih"')
+        ->set('terpilih', [$draft->id, $available->id, $sprBatal->id])
+        ->set('pindah_tipe_id', $this->tipeBaru->id)
+        ->call('simpanPindahTipe');
+
+    expect($draft->fresh()->tipe_rumah_id)->toBe($this->tipeLama->id)
+        ->and($available->fresh()->tipe_rumah_id)->toBe($this->tipeLama->id)
+        // SPR yang sudah batal tidak lagi mengikat unit.
+        ->and($sprBatal->fresh()->tipe_rumah_id)->toBe($this->tipeBaru->id);
 });
 
 it('menolak tipe tujuan dari proyek lain', function () {

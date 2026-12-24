@@ -1,20 +1,26 @@
 <?php
 
-use App\Support\BusinessActivityLogger;
 use App\Livewire\Concerns\Sortable;
 use App\Models\Master\Proyek;
 use App\Models\Master\Rumah;
 use App\Models\Master\TipeRumah;
+use App\Support\ActivityLogFormatter;
+use App\Support\BusinessActivityLogger;
+use App\Support\ProyekAktif;
 use Flux\Flux;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Spatie\Activitylog\Models\Activity;
 
-new #[Title('Master Rumah')] class extends Component {
+new #[Title('Master Rumah')] class extends Component
+{
     use Sortable, WithPagination;
 
     #[Url(as: 'proyek')]
@@ -84,7 +90,7 @@ new #[Title('Master Rumah')] class extends Component {
         $this->riwayatTitle = "Riwayat Unit {$unit}"
             .($rumah->proyek?->nama_proyek ? ' · '.$rumah->proyek->nama_proyek : '');
 
-        $logs = \Spatie\Activitylog\Models\Activity::query()
+        $logs = Activity::query()
             ->where('subject_type', Rumah::class)
             ->where('subject_id', $id)
             ->with('causer')
@@ -100,9 +106,9 @@ new #[Title('Master Rumah')] class extends Component {
                 'waktu' => $log->created_at?->translatedFormat('d M Y, H:i'),
                 'waktu_relative' => $log->created_at?->diffForHumans(),
                 'user' => $log->causer?->name ?? '—',
-                'event' => \App\Support\BusinessActivityLogger::labelFor($log->event),
-                'description' => \App\Support\BusinessActivityLogger::shortenDesc($log->description),
-                'changes' => is_array($changes) ? \App\Support\ActivityLogFormatter::formatChanges($changes) : [],
+                'event' => BusinessActivityLogger::labelFor($log->event),
+                'description' => BusinessActivityLogger::shortenDesc($log->description),
+                'changes' => is_array($changes) ? ActivityLogFormatter::formatChanges($changes) : [],
             ];
         })->toArray();
 
@@ -112,7 +118,7 @@ new #[Title('Master Rumah')] class extends Component {
     public function mount(): void
     {
         // Hydrate dari session global kalau URL belum punya value
-        $this->selectedProyekId = \App\Support\ProyekAktif::sinkron($this->selectedProyekId);
+        $this->selectedProyekId = ProyekAktif::sinkron($this->selectedProyekId);
     }
 
     // Listen ke global picker — sync property otomatis
@@ -169,7 +175,7 @@ new #[Title('Master Rumah')] class extends Component {
             $this->resetValidation($property);
             try {
                 $this->validateOnly($property);
-            } catch (\Illuminate\Validation\ValidationException) {
+            } catch (ValidationException) {
                 // Error sudah tersimpan di error bag oleh validateOnly
             }
         }
@@ -275,11 +281,15 @@ new #[Title('Master Rumah')] class extends Component {
                 ->distinct()->orderBy('blok')->pluck('blok')
             : collect();
 
+        $rumahs = $this->selectedProyekId
+            ? $rumahQuery->paginate($this->perPage === 'all' ? 99999 : max(1, (int) $this->perPage))
+            : null;
+
         return [
             'proyekList' => $proyekList,
-            'rumahs' => $this->selectedProyekId
-                ? $rumahQuery->paginate($this->perPage === 'all' ? 99999 : max(1, (int) $this->perPage))
-                : null,
+            'rumahs' => $rumahs,
+            // Unit di halaman ini yang boleh dicentang untuk Pindah Tipe.
+            'idsBisaPindah' => $rumahs ? $this->bolehPindah()->whereIn('id', $rumahs->pluck('id'))->pluck('id')->all() : [],
             'selectedProyek' => $this->selectedProyekId ? Proyek::find($this->selectedProyekId) : null,
             'tipeOptions' => $tipeOptions,
             'blokOptions' => $blokOptions,
@@ -332,15 +342,18 @@ new #[Title('Master Rumah')] class extends Component {
     }
 
     /**
-     * Unit yang boleh dipindah tipenya: hanya yang masih available.
+     * Unit yang boleh dipindah tipenya: available atau draft (sejak 24 Des 2026),
+     * dan tidak punya SPR yang masih berjalan.
      *
      * Unit yang sudah booking atau terjual punya SPR yang harga, uang muka, dan
      * plafon KPR-nya diturunkan dari tipe ini. Memindahkannya berarti mengubah
      * dasar perjanjian yang sudah ditandatangani tanpa jejak apa pun.
      */
-    protected function bolehPindah(): \Illuminate\Database\Eloquent\Builder
+    protected function bolehPindah(): Builder
     {
-        return Rumah::where('proyek_id', $this->selectedProyekId)->where('status', 'available');
+        return Rumah::where('proyek_id', $this->selectedProyekId)
+            ->whereIn('status', ['available', 'draft'])
+            ->whereDoesntHave('spr', fn ($q) => $q->whereNotIn('status', ['cancelled', 'rejected']));
     }
 
     public function bersihkanPilihan(): void
@@ -348,7 +361,7 @@ new #[Title('Master Rumah')] class extends Component {
         $this->terpilih = [];
     }
 
-    /** Centang semua unit available yang sedang tampil di halaman ini. */
+    /** Centang semua unit yang boleh dipindah tipenya di halaman ini. */
     public function pilihSemuaHalaman(array $ids): void
     {
         $this->terpilih = array_values(array_unique(array_merge($this->terpilih, $ids)));
@@ -392,7 +405,7 @@ new #[Title('Master Rumah')] class extends Component {
         $ditolak = count($this->terpilih) - $daftar->count();
 
         if ($daftar->isEmpty()) {
-            Flux::toast(variant: 'warning', text: 'Tidak ada unit available yang bisa dipindah.');
+            Flux::toast(variant: 'warning', text: 'Tidak ada unit yang bisa dipindah. Hanya unit Available atau Draft tanpa SPR berjalan.');
 
             return;
         }
@@ -412,7 +425,7 @@ new #[Title('Master Rumah')] class extends Component {
         Flux::toast(
             variant: $ditolak ? 'warning' : 'success',
             text: $daftar->count()." unit dipindah ke {$tipe->tipe}."
-                .($ditolak ? " $ditolak unit dilewati karena sudah tidak available." : ''),
+                .($ditolak ? " $ditolak unit dilewati karena sudah booking/terjual atau punya SPR berjalan." : ''),
         );
 
         $this->reset(['terpilih', 'pindah_tipe_id']);
@@ -796,12 +809,6 @@ new #[Title('Master Rumah')] class extends Component {
                 </div>
             @endif
 
-            @php
-                // Hanya unit available yang boleh dipindah tipenya — yang sudah
-                // booking atau terjual dasar harganya terlanjur dipakai SPR.
-                $idsBisaPindah = $rumahs->where('status', 'available')->pluck('id')->all();
-            @endphp
-
             @if ($terpilih)
                 <div class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 dark:border-indigo-900/40 dark:bg-indigo-950/30">
                     <span class="text-sm font-semibold text-indigo-900 dark:text-indigo-200">
@@ -823,7 +830,7 @@ new #[Title('Master Rumah')] class extends Component {
                         <flux:table.columns class="bg-zinc-50 dark:bg-zinc-800/50">
                             <flux:table.column class="w-10">
                                 @if ($idsBisaPindah)
-                                    <input type="checkbox" title="{{ __('Pilih semua unit available di halaman ini') }}"
+                                    <input type="checkbox" title="{{ __('Pilih semua unit yang bisa dipindah tipenya di halaman ini') }}"
                                            wire:click="pilihSemuaHalaman({{ json_encode($idsBisaPindah) }})"
                                            @checked(! array_diff($idsBisaPindah, $terpilih))
                                            class="size-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 dark:border-zinc-600" />
@@ -847,12 +854,12 @@ new #[Title('Master Rumah')] class extends Component {
                             @forelse ($rumahs as $row)
                                 <flux:table.row :key="'row-'.$row->id">
                                     <flux:table.cell>
-                                        @if ($row->status === 'available')
+                                        @if (in_array($row->id, $idsBisaPindah, true))
                                             <input type="checkbox" value="{{ $row->id }}" wire:model.live="terpilih"
                                                    class="size-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500 dark:border-zinc-600" />
                                         @else
                                             {{-- Sengaja tanpa centang: tipenya sudah jadi dasar harga di SPR. --}}
-                                            <span class="block size-4" title="{{ __('Hanya unit available yang bisa dipindah tipenya') }}"></span>
+                                            <span class="block size-4" title="{{ __('Hanya unit Available atau Draft tanpa SPR berjalan yang bisa dipindah tipenya') }}"></span>
                                         @endif
                                     </flux:table.cell>
                                     <flux:table.cell class="text-zinc-500">{{ $loop->index + ($rumahs->firstItem() ?? 1) }}</flux:table.cell>
