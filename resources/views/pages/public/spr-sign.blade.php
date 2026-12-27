@@ -3,17 +3,23 @@
 use App\Models\Master\Spr;
 use App\Support\BusinessActivityLogger;
 use Flux\Flux;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Tanda Tangan SPR'), Layout('layouts.public')] class extends Component
 {
+    // Token, status, dan hasil verifikasi tidak boleh diubah dari browser (audit keamanan T2):
+    // dulu link kedaluwarsa bisa dihidupkan lagi dan verifikasi NIK bisa dilewati.
+    #[Locked]
     public string $token = '';
 
     public ?Spr $spr = null;
 
+    #[Locked]
     public bool $nikVerified = false;
 
     public string $nikInput = '';
@@ -21,6 +27,7 @@ new #[Title('Tanda Tangan SPR'), Layout('layouts.public')] class extends Compone
     public string $ttdDataUrl = '';
 
     /** Status: 'invalid' | 'expired' | 'already_signed' | 'ready' */
+    #[Locked]
     public string $status = 'ready';
 
     public function mount(string $token): void
@@ -55,6 +62,22 @@ new #[Title('Tanda Tangan SPR'), Layout('layouts.public')] class extends Compone
         $this->status = 'ready';
     }
 
+    /**
+     * Batas percobaan NIK per link: 5 kali salah lalu tunggu 10 menit (audit keamanan T2).
+     * Dikunci per token, bukan per IP, supaya tidak bisa diakali dengan mengganti alamat.
+     */
+    private function nikTerkunci(string $kunci): bool
+    {
+        if (! RateLimiter::tooManyAttempts($kunci, 5)) {
+            return false;
+        }
+
+        $menit = (int) ceil(RateLimiter::availableIn($kunci) / 60);
+        $this->addError('nikInput', "Terlalu banyak percobaan NIK. Coba lagi dalam {$menit} menit.");
+
+        return true;
+    }
+
     public function verifyNik(): void
     {
         $this->validate([
@@ -69,12 +92,19 @@ new #[Title('Tanda Tangan SPR'), Layout('layouts.public')] class extends Compone
             return;
         }
 
+        $kunci = 'nik-ttd-spr:'.$this->token;
+        if ($this->nikTerkunci($kunci)) {
+            return;
+        }
+
         $expected = trim((string) $this->spr->prospectCustomer?->nik);
-        if ($expected === '' || $expected !== $this->nikInput) {
+        if ($expected === '' || ! hash_equals($expected, $this->nikInput)) {
+            RateLimiter::hit($kunci, 600);
             $this->addError('nikInput', 'NIK tidak sesuai dengan data SPR. Cek kembali nomor KTP Anda.');
             return;
         }
 
+        RateLimiter::clear($kunci);
         $this->nikVerified = true;
         // Simpan flag verifikasi di session agar route preview SPR ikut ter-gate
         // (tanpa flag ini, pemegang token bisa buka dokumen SPR lengkap
@@ -84,7 +114,7 @@ new #[Title('Tanda Tangan SPR'), Layout('layouts.public')] class extends Compone
 
     public function saveSignature(): void
     {
-        if (! $this->nikVerified) {
+        if (! $this->nikVerified || session()->get('spr-sign-nik-ok:'.$this->token) !== true) {
             Flux::toast(variant: 'danger', text: 'Verifikasi NIK dulu sebelum tanda tangan.');
             return;
         }

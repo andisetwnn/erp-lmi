@@ -17,6 +17,7 @@ use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -1041,6 +1042,70 @@ class BusinessActivityLogger
      * dilakukan user web. Kalau dev/tester login ganda (Ana sales + Uli finance di browser sama),
      * jangan sampai event Keuangan tercatat atas nama sales.
      */
+    /**
+     * Login ERP/DBOS berhasil — saluran Monitoring › Login (audit keamanan R2, 27 Des 2026).
+     * Sandi tidak pernah dicatat.
+     */
+    public static function loginBerhasil(Model $pengguna, string $guard): void
+    {
+        activity('login')
+            ->causedBy($pengguna)
+            ->performedOn($pengguna)
+            ->event('login.berhasil')
+            ->withProperties(self::jejakLogin($guard, null))
+            ->log('Masuk '.self::aplikasiLogin($guard).' · '.self::namaPengguna($pengguna));
+    }
+
+    /** Login gagal: sandi salah, akun nonaktif, atau username yang tidak terdaftar. */
+    public static function loginGagal(?Model $pengguna, string $username, string $guard): void
+    {
+        $log = activity('login')
+            ->event('login.gagal')
+            ->withProperties(self::jejakLogin($guard, $username) + ['akun_terdaftar' => $pengguna !== null]);
+
+        if ($pengguna) {
+            $log->causedBy($pengguna)->performedOn($pengguna);
+        }
+
+        $log->log('Gagal masuk '.self::aplikasiLogin($guard).' · '.($pengguna
+            ? self::namaPengguna($pengguna)
+            : 'username "'.Str::limit($username, 40).'" tidak terdaftar'));
+    }
+
+    /** Batas percobaan login tercapai. Dicatat sekali per username per menit supaya serangan tidak membanjiri Monitoring. */
+    public static function loginDikunci(string $username, string $guard): void
+    {
+        if (! Cache::add('login-dikunci:'.$guard.':'.Str::lower($username).'|'.request()->ip(), true, 60)) {
+            return;
+        }
+
+        activity('login')
+            ->event('login.dikunci')
+            ->withProperties(self::jejakLogin($guard, $username))
+            ->log('Login '.self::aplikasiLogin($guard).' dikunci sementara · terlalu banyak percobaan untuk "'.Str::limit($username, 40).'"');
+    }
+
+    /** @return array{aplikasi: string, username: ?string, ip: ?string, perangkat: string} */
+    private static function jejakLogin(string $guard, ?string $username): array
+    {
+        return [
+            'aplikasi' => self::aplikasiLogin($guard),
+            'username' => $username === null ? null : Str::limit($username, 100, ''),
+            'ip' => request()->ip(),
+            'perangkat' => Str::limit((string) request()->userAgent(), 200, ''),
+        ];
+    }
+
+    private static function aplikasiLogin(string $guard): string
+    {
+        return $guard === 'sales' ? 'DBOS' : 'ERP';
+    }
+
+    private static function namaPengguna(Model $pengguna): string
+    {
+        return (string) ($pengguna->name ?? $pengguna->nama ?? '—');
+    }
+
     private static function causer()
     {
         if (Auth::guard('web')->check()) {

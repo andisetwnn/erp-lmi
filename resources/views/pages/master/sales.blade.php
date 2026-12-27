@@ -10,6 +10,7 @@ use App\Support\PhoneNumber;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -285,7 +286,8 @@ new #[Title('Master Sales')] class extends Component {
                 'nullable', 'string', 'max:100', 'regex:/^[a-zA-Z0-9._-]+$/',
                 'unique:sales,dbos_username'.($this->salesEditId ? ','.$this->salesEditId : ''),
             ],
-            'salesDbosPassword' => ['nullable', 'string', 'min:6', 'max:100'],
+            // Minimal 12 karakter berisi huruf dan angka (audit keamanan S1, 27 Des 2026).
+            'salesDbosPassword' => ['nullable', 'string', 'max:100', Password::min(12)->letters()->numbers()],
         ], [
             'salesDbosUsername.regex' => 'Username DBOS hanya boleh huruf, angka, titik, underscore, atau strip.',
         ], [
@@ -1174,7 +1176,7 @@ new #[Title('Master Sales')] class extends Component {
                             <div class="flex items-center gap-2">
                                 <flux:input wire:model="salesDbosPassword"
                                             :type="$salesShowPassword ? 'text' : 'password'"
-                                            placeholder="{{ $salesEditId ? __('Kosongkan = tidak diubah') : __('Min. 6 karakter') }}"
+                                            placeholder="{{ $salesEditId ? __('Kosongkan = tidak diubah') : __('Min. 12 karakter, huruf dan angka') }}"
                                             class="flex-1" />
                                 <flux:button type="button" size="sm" variant="filled"
                                              :icon="$salesShowPassword ? 'eye-slash' : 'eye'"

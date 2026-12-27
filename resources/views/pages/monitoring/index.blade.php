@@ -49,7 +49,14 @@ new #[Title('Monitoring')] class extends Component
         'unit' => ['Unit', 'home-modern', '#0284c7'],
         'legal' => ['Legal', 'document-text', '#d97706'],
         'akses' => ['Akses', 'shield-check', '#e11d48'],
+        'login' => ['Login', 'finger-print', '#0f766e'],
     ];
+
+    /**
+     * Saluran yang tidak ikut tampilan "Semua": login terjadi puluhan kali sehari dan akan
+     * menenggelamkan aktivitas lain. Kejadian di PERLU_DILIHAT dari saluran ini tetap ikut.
+     */
+    private const TERPISAH = ['login'];
 
     /** Warna label event, sesuai nama warna di EVENT_LABELS. */
     public const NADA = [
@@ -63,7 +70,7 @@ new #[Title('Monitoring')] class extends Component
      * panel tersendiri supaya tidak tenggelam di antara aktivitas rutin.
      */
     private const PERLU_DILIHAT = [
-        'spr.rejected', 'spr.cancelled', 'realisasi.updated', 'realisasi.deleted', 'refund.processed',
+        'login.dikunci', 'spr.rejected', 'spr.cancelled', 'realisasi.updated', 'realisasi.deleted', 'refund.processed',
         'biaya_tambahan.dikoreksi', 'biaya_tambahan.dihapus', 'biaya_tambahan.direfund',
         'tipe.deleted', 'sertifikat.bast_dibatalkan', 'rencana_akad.dikembalikan', 'rencana_akad.batal',
         'jurnal.dibalik', 'jurnal.dihapus', 'pr.ditolak', 'po.dibatalkan', 'po.ditutup', 'supplier.dihapus',
@@ -169,10 +176,17 @@ new #[Title('Monitoring')] class extends Component
         'peran.dihapus' => ['Role Dihapus', 'trash', 'rose', 'akses'],
         'izin.diberikan' => ['Izin Diberikan', 'lock-open', 'emerald', 'akses'],
         'izin.dicabut' => ['Izin Dicabut', 'lock-closed', 'rose', 'akses'],
+        // Login (audit keamanan R2)
+        'login.berhasil' => ['Masuk', 'arrow-right-end-on-rectangle', 'teal', 'login'],
+        'login.gagal' => ['Gagal Masuk', 'exclamation-triangle', 'amber', 'login'],
+        'login.dikunci' => ['Login Dikunci Sementara', 'lock-closed', 'rose', 'login'],
     ];
 
     /** Deskripsi tooltip per event — dijelaskan supaya user paham. */
     public const EVENT_DESC = [
+        'login.berhasil' => 'Pengguna masuk ke ERP atau sales masuk ke DBOS dengan username dan sandi. Masuk otomatis lewat "Ingat saya" tidak dicatat.',
+        'login.gagal' => 'Percobaan masuk gagal: sandi salah, akun nonaktif, atau username tidak terdaftar. Banyak kegagalan dari alamat yang sama patut dicurigai.',
+        'login.dikunci' => 'Terlalu banyak percobaan masuk dalam satu menit, sehingga login ditahan sementara. Bisa salah ketik berulang, bisa juga orang yang menebak sandi.',
         'booking.created'   => 'Booking unit baru dibuat oleh sales. Customer siap masuk ke tahap SPR.',
         'spr.submitted'     => 'Sales mengajukan SPR baru. Menunggu Keuangan verifikasi bukti transfer UTJ.',
         'spr.approved'      => 'Project Manager menyetujui isi kontrak SPR. Selanjutnya menunggu TTD konsumen.',
@@ -260,10 +274,11 @@ new #[Title('Monitoring')] class extends Component
      *
      * @return list<string>
      */
-    private function logTerpantau(): array
+    private function logTerpantau(bool $denganTerpisah = true): array
     {
         return collect(array_keys(self::CATEGORIES))
             ->filter()
+            ->reject(fn ($kategori) => ! $denganTerpisah && in_array($kategori, self::TERPISAH, true))
             ->flatMap(fn ($kategori) => $this->logNames($kategori))
             ->values()
             ->all();
@@ -419,7 +434,12 @@ new #[Title('Monitoring')] class extends Component
     private function saring(Builder $query, bool $denganEvent = true): Builder
     {
         return $this->cocokkanCari($query)
-            ->whereIn('log_name', $this->category !== '' ? $this->logNames($this->category) : $this->logTerpantau())
+            ->when(
+                $this->category !== '',
+                fn ($q) => $q->whereIn('log_name', $this->logNames($this->category)),
+                fn ($q) => $q->where(fn ($q) => $q->whereIn('log_name', $this->logTerpantau(denganTerpisah: false))
+                    ->orWhere(fn ($q) => $q->whereIn('log_name', self::TERPISAH)->whereIn('event', self::PERLU_DILIHAT))),
+            )
             ->when($this->rangeStart(), fn ($q, $mulai) => $q->where('created_at', '>=', $mulai))
             ->when($denganEvent && $this->eventFilter, fn ($q) => $q->where('event', $this->eventFilter));
     }

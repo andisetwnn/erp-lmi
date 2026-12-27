@@ -2,21 +2,27 @@
 
 use App\Models\Master\Spr;
 use Flux\Flux;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Unduh SPR Final'), Layout('layouts.public')] class extends Component
 {
+    // Tidak boleh diubah dari browser (audit keamanan T2).
+    #[Locked]
     public string $token = '';
 
     public ?Spr $spr = null;
 
     public string $nikInput = '';
 
+    #[Locked]
     public bool $nikVerified = false;
 
     /** Status: 'invalid' | 'expired' | 'ready' */
+    #[Locked]
     public string $status = 'ready';
 
     private function sessionKey(): string
@@ -52,6 +58,22 @@ new #[Title('Unduh SPR Final'), Layout('layouts.public')] class extends Componen
         $this->nikVerified = (bool) session()->get($this->sessionKey(), false);
     }
 
+    /**
+     * Batas percobaan NIK per link: 5 kali salah lalu tunggu 10 menit (audit keamanan T2).
+     * Dikunci per token, bukan per IP, supaya tidak bisa diakali dengan mengganti alamat.
+     */
+    private function nikTerkunci(string $kunci): bool
+    {
+        if (! RateLimiter::tooManyAttempts($kunci, 5)) {
+            return false;
+        }
+
+        $menit = (int) ceil(RateLimiter::availableIn($kunci) / 60);
+        $this->addError('nikInput', "Terlalu banyak percobaan NIK. Coba lagi dalam {$menit} menit.");
+
+        return true;
+    }
+
     public function verifyNik(): void
     {
         $this->validate([
@@ -66,12 +88,19 @@ new #[Title('Unduh SPR Final'), Layout('layouts.public')] class extends Componen
             return;
         }
 
+        $kunci = 'nik-unduh-spr:'.$this->token;
+        if ($this->nikTerkunci($kunci)) {
+            return;
+        }
+
         $expected = trim((string) $this->spr->prospectCustomer?->nik);
-        if ($expected === '' || $expected !== $this->nikInput) {
+        if ($expected === '' || ! hash_equals($expected, $this->nikInput)) {
+            RateLimiter::hit($kunci, 600);
             $this->addError('nikInput', 'NIK tidak sesuai dengan data SPR. Cek kembali nomor KTP Anda.');
             return;
         }
 
+        RateLimiter::clear($kunci);
         $this->nikVerified = true;
         // Simpan flag verifikasi di session agar route download file bisa cek gate ini
         session()->put($this->sessionKey(), true);

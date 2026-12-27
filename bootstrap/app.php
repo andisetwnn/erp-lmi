@@ -1,9 +1,16 @@
 <?php
 
+use App\Http\Middleware\EnsurePimpinan;
+use App\Http\Middleware\EnsureSalesLapangan;
+use App\Http\Middleware\HeaderKeamanan;
+use App\Http\Middleware\PastikanAkunAktif;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Spatie\Permission\Middleware\PermissionMiddleware;
+use Spatie\Permission\Middleware\RoleMiddleware;
+use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,16 +19,20 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Trust semua proxy (Hostinger shared hosting sering behind reverse proxy).
-        // Wajib supaya Laravel detect scheme https + host asli → signed URL & Livewire kerja.
-        $middleware->trustProxies(at: '*');
+        // Hanya proxy di jaringan internal yang dipercaya (audit keamanan S4, 27 Des 2026).
+        // Dulu '*': siapa pun bisa mengirim X-Forwarded-For palsu dan mengaku dari alamat lain,
+        // sehingga batas percobaan login per alamat bisa diakali. Hostinger: CDN tidak aktif.
+        $middleware->trustProxies(at: ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7']);
+
+        $middleware->append(HeaderKeamanan::class);
+        $middleware->web(append: [PastikanAkunAktif::class]);
 
         $middleware->alias([
-            'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
-            'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
-            'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
-            'pimpinan' => \App\Http\Middleware\EnsurePimpinan::class,
-            'sales.lapangan' => \App\Http\Middleware\EnsureSalesLapangan::class,
+            'role' => RoleMiddleware::class,
+            'permission' => PermissionMiddleware::class,
+            'role_or_permission' => RoleOrPermissionMiddleware::class,
+            'pimpinan' => EnsurePimpinan::class,
+            'sales.lapangan' => EnsureSalesLapangan::class,
         ]);
 
         // Redirect guest ke login page yang sesuai (admin vs DBOS)
@@ -29,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('dbos*')) {
                 return route('dbos.login');
             }
+
             return route('login');
         });
     })

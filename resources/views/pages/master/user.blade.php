@@ -6,6 +6,7 @@ use App\Models\User;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -512,7 +513,8 @@ new #[Title('Pengguna Sistem')] class extends Component
             // Nomor HP bebas format (0812…/+62812…/62812…); dinormalisasi ke +62
             // saat build link wa.me di fitur Persetujuan Direksi.
             'hp' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+\-\s()]{6,20}$/'],
-            'password' => $this->editId ? ['nullable', 'string', 'min:8'] : ['required', 'string', 'min:8'],
+            // Minimal 12 karakter berisi huruf dan angka (audit keamanan S1, 27 Des 2026).
+            'password' => [$this->editId ? 'nullable' : 'required', 'string', Password::min(12)->letters()->numbers()],
             'selectedRole' => ['required', 'string', 'exists:roles,name'],
             'isAktif' => ['boolean'],
         ], [], [
@@ -613,7 +615,7 @@ new #[Title('Pengguna Sistem')] class extends Component
     {
         abort_unless(Auth::user()?->can('user.kelola'), 403);
         $validated = $this->validate([
-            'newPassword' => ['required', 'string', 'min:8'],
+            'newPassword' => ['required', 'string', Password::min(12)->letters()->numbers()],
         ], [], ['newPassword' => 'password baru']);
 
         $u = User::findOrFail($this->resetId);
@@ -1250,7 +1252,7 @@ new #[Title('Pengguna Sistem')] class extends Component
                     {{ __('Password') }}
                     @if (! $editId) <span class="text-red-500">*</span> @endif
                 </flux:label>
-                <flux:input type="password" wire:model="password" :placeholder="$editId ? __('Kosongkan jika tidak diubah') : __('Minimal 8 karakter')" />
+                <flux:input type="password" wire:model="password" :placeholder="$editId ? __('Kosongkan jika tidak diubah') : __('Minimal 12 karakter, huruf dan angka')" />
                 <flux:error name="password" />
             </flux:field>
 
@@ -1298,7 +1300,7 @@ new #[Title('Pengguna Sistem')] class extends Component
 
             <flux:field>
                 <flux:label>{{ __('Password Baru') }} <span class="text-red-500">*</span></flux:label>
-                <flux:input type="password" wire:model="newPassword" placeholder="{{ __('Minimal 8 karakter') }}" />
+                <flux:input type="password" wire:model="newPassword" placeholder="{{ __('Minimal 12 karakter, huruf dan angka') }}" />
                 <flux:error name="newPassword" />
             </flux:field>
 

@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\Master\Sales;
+use App\Support\BusinessActivityLogger;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -24,37 +27,48 @@ new #[Title('Masuk DBOS'), Layout('layouts.dbos-guest')] class extends Component
         }
     }
 
+    /**
+     * Masuk DBOS. Audit keamanan T3 (27 Des 2026): dibatasi 5 percobaan per username dan
+     * 20 per alamat per menit, dan status "non-aktif" baru disebut setelah sandinya benar —
+     * dulu pesan itu muncul sebelum sandi diperiksa sehingga username bisa ditebak.
+     */
     public function login(): void
     {
         $this->validate();
 
-        $sales = Sales::where('dbos_username', $this->dbos_username)->first();
+        $kunciAkun = 'dbos-login:'.Str::lower(trim($this->dbos_username));
+        $kunciAlamat = 'dbos-login-ip:'.request()->ip();
 
-        if (! $sales || ! $sales->dbos_password) {
+        if (RateLimiter::tooManyAttempts($kunciAkun, 5) || RateLimiter::tooManyAttempts($kunciAlamat, 20)) {
+            BusinessActivityLogger::loginDikunci($this->dbos_username, 'sales');
+            $detik = max(RateLimiter::availableIn($kunciAkun), RateLimiter::availableIn($kunciAlamat));
+
             throw ValidationException::withMessages([
-                'dbos_username' => __('Username atau password salah.'),
+                'dbos_username' => __('Terlalu banyak percobaan masuk. Coba lagi dalam :detik detik.', ['detik' => $detik]),
             ]);
         }
 
-        if (! $sales->is_aktif) {
+        $guard = Auth::guard('sales');
+        $kredensial = ['dbos_username' => $this->dbos_username, 'password' => $this->password];
+
+        if (! $guard->attemptWhen($kredensial, fn (Sales $sales) => (bool) $sales->is_aktif, $this->remember)) {
+            RateLimiter::hit($kunciAkun);
+            RateLimiter::hit($kunciAlamat);
+
+            $akun = $guard->getLastAttempted();
+            $nonaktif = $akun && ! $akun->is_aktif && $guard->getProvider()->validateCredentials($akun, $kredensial);
+
             throw ValidationException::withMessages([
-                'dbos_username' => __('Akun sales ini sedang non-aktif. Hubungi admin.'),
+                'dbos_username' => $nonaktif
+                    ? __('Akun sales ini sedang non-aktif. Hubungi admin.')
+                    : __('Username atau password salah.'),
             ]);
         }
 
-        $ok = Auth::guard('sales')->attempt(
-            ['dbos_username' => $this->dbos_username, 'password' => $this->password],
-            $this->remember,
-        );
-
-        if (! $ok) {
-            throw ValidationException::withMessages([
-                'dbos_username' => __('Username atau password salah.'),
-            ]);
-        }
+        RateLimiter::clear($kunciAkun);
 
         // Update last_login_at untuk tracking aktivitas anggota
-        Auth::guard('sales')->user()?->forceFill(['last_login_at' => now()])->save();
+        $guard->user()?->forceFill(['last_login_at' => now()])->save();
 
         session()->regenerate();
         $this->redirect(route('dbos.home'), navigate: true);
