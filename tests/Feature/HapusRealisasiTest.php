@@ -10,7 +10,6 @@ use App\Models\Master\Spr;
 use App\Models\Master\SprRealisasiPembayaran;
 use App\Models\Master\TipeRumah;
 use App\Models\User;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Spatie\Activitylog\Models\Activity;
@@ -140,8 +139,11 @@ it('tidak bisa menghapus baris BF lewat jalur ini', function () {
 
     $this->actingAs($this->finance);
 
-    expect(fn () => komponenSpr($this->spr->id)->call('openHapusRealisasi', $bf->id))
-        ->toThrow(ModelNotFoundException::class);
+    // Sejak Livewire 4.4 "tidak ditemukan" di dalam aksi menjadi respons 404, bukan pengecualian.
+    komponenSpr($this->spr->id)
+        ->call('openHapusRealisasi', $bf->id)
+        ->assertNotFound()
+        ->assertSet('hapusRealisasiId', null);
 
     expect(SprRealisasiPembayaran::find($bf->id))->not->toBeNull();
 });

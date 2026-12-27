@@ -109,7 +109,7 @@ it('mencatat siapa membuka panduan, dan konfirmasi baca hanya setelah dibuka', f
     $this->actingAs($this->fat)->get(route('panduan.buka', 'pembelian'))->assertOk();
     $this->actingAs($this->fat)->get(route('panduan.buka', ['kunci' => 'pembelian', 'unduh' => 1]))->assertOk();
     // Potongan lanjutan dari penampil PDF tidak dihitung sebagai pembukaan baru.
-    $this->actingAs($this->fat)->get(route('panduan.buka', 'pembelian'), ['Range' => 'bytes=500-'])->assertSuccessful();
+    $this->actingAs($this->fat)->get(route('panduan.buka', 'pembelian'), ['Range' => 'bytes=10-'])->assertSuccessful();
 
     $jejak = Panduan::jejakSatu($this->fat, 'pembelian');
     expect($jejak->jumlah_dibuka)->toBe(2)
