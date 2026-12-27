@@ -56,7 +56,7 @@ new #[Title('Monitoring')] class extends Component
      * Saluran yang tidak ikut tampilan "Semua": login terjadi puluhan kali sehari dan akan
      * menenggelamkan aktivitas lain. Kejadian di PERLU_DILIHAT dari saluran ini tetap ikut.
      */
-    private const TERPISAH = ['login'];
+    public const TERPISAH = ['login'];
 
     /** Warna label event, sesuai nama warna di EVENT_LABELS. */
     public const NADA = [
@@ -728,7 +728,8 @@ new #[Title('Monitoring')] class extends Component
         @php
             $zonaWaktu = config('app.timezone');
             $singkatanZona = ['Asia/Jakarta' => 'WIB', 'Asia/Makassar' => 'WITA', 'Asia/Jayapura' => 'WIT'][$zonaWaktu] ?? $zonaWaktu;
-            $totalPeriode = $saluran->sum('jumlah');
+            // "Semua" tidak memuat saluran terpisah (Login), jadi tidak ikut dijumlahkan.
+            $totalPeriode = $saluran->except($this::TERPISAH)->sum('jumlah');
             $saluranTerbesar = max(1, $saluran->max('jumlah'));
             $modeDenyut = match ($range) { 'today' => 'tunggal', '7d' => 'pekan', default => 'bulan' };
             [$jamMasuk, $jamPulang] = $denyut['jamKerja'];
