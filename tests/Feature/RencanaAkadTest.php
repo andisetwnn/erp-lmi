@@ -844,6 +844,7 @@ it('mengizinkan direksi menyetujui via signed link universal dan menyimpan TTD',
     $fakePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgAAIAAAUAAeImBZsAAAAASUVORK5CYII=';
 
     Storage::fake('public');
+    Storage::fake('private');
 
     $this->post($urlSetuju, ['tanda_tangan' => $fakePng])->assertRedirect();
 
@@ -852,7 +853,7 @@ it('mengizinkan direksi menyetujui via signed link universal dan menyimpan TTD',
         ->and($rencana->direksi_ttd_path)->not->toBeNull()
         ->and($rencana->direksi_setuju_ip)->not->toBeEmpty();
 
-    Storage::disk('public')->assertExists($rencana->direksi_ttd_path);
+    Storage::disk('private')->assertExists($rencana->direksi_ttd_path);
 });
 
 it('menolak POST setuju tanpa tanda tangan', function () {

@@ -468,7 +468,7 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
                 'utj_nominal' => (float) $this->utjNominal,
                 'utj_tanggal_bayar' => null,   // Diisi Finance saat konfirmasi.
                 'utj_metode' => 'transfer',
-                'utj_bukti_path' => $this->utjBukti ? FileOptimizer::storeOptimized($this->utjBukti, 'utj-bukti') : null,
+                'utj_bukti_path' => $this->utjBukti ? \App\Support\BerkasRahasia::simpan($this->utjBukti, 'utj-bukti') : null,
                 'utj_keterangan' => $this->utjKeterangan ?: null,
                 'status' => 'submitted',
                 'catatan' => $this->catatanUmum ?: null,
@@ -731,8 +731,8 @@ new #[Title('Buat SPR'), Layout('layouts.dbos')] class extends Component
                         <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">Foto KTP</span>
                     </div>
                     <div class="p-3">
-                        <a href="{{ asset('storage/'.$prospect->foto_ktp) }}" target="_blank" class="block">
-                            <img src="{{ asset('storage/'.$prospect->foto_ktp) }}" alt="Foto KTP"
+                        <a href="{{ \App\Support\BerkasRahasia::url($prospect->foto_ktp) }}" target="_blank" class="block">
+                            <img src="{{ \App\Support\BerkasRahasia::url($prospect->foto_ktp) }}" alt="Foto KTP"
                                  class="h-40 w-full rounded-lg border border-zinc-200 object-cover dark:border-zinc-700" />
                         </a>
                         <p class="mt-1.5 text-center text-[10px] text-zinc-500">{{ __('Ketuk untuk lihat ukuran penuh') }}</p>

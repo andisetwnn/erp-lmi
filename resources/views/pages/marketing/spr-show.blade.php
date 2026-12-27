@@ -383,11 +383,11 @@ new #[Title('Detail SPR')] class extends Component
         ]);
 
         // Hapus file lama kalau ada
-        if ($this->spr->dokumen_signed_path && Storage::disk('public')->exists($this->spr->dokumen_signed_path)) {
-            Storage::disk('public')->delete($this->spr->dokumen_signed_path);
+        if ($this->spr->dokumen_signed_path && \App\Support\BerkasRahasia::ada($this->spr->dokumen_signed_path)) {
+            \App\Support\BerkasRahasia::hapus($this->spr->dokumen_signed_path);
         }
 
-        $path = FileOptimizer::storeOptimized($this->dokumenSignedFile, 'spr-signed');
+        $path = \App\Support\BerkasRahasia::simpan($this->dokumenSignedFile, 'spr-signed');
 
         $this->spr->update([
             'dokumen_signed_path' => $path,
@@ -405,8 +405,8 @@ new #[Title('Detail SPR')] class extends Component
     {
         abort_unless(Auth::user()?->can('pembayaran.kelola'), 403);
 
-        if ($this->spr->dokumen_signed_path && Storage::disk('public')->exists($this->spr->dokumen_signed_path)) {
-            Storage::disk('public')->delete($this->spr->dokumen_signed_path);
+        if ($this->spr->dokumen_signed_path && \App\Support\BerkasRahasia::ada($this->spr->dokumen_signed_path)) {
+            \App\Support\BerkasRahasia::hapus($this->spr->dokumen_signed_path);
         }
         $this->spr->update([
             'dokumen_signed_path' => null,
@@ -1485,7 +1485,7 @@ new #[Title('Detail SPR')] class extends Component
                     // null atau filenya sudah terhapus (sales gambar ulang TTD).
                     $pickTtd = function (?string ...$kandidat): ?string {
                         foreach ($kandidat as $p) {
-                            if ($p && is_file(storage_path('app/public/'.$p))) {
+                            if (\App\Support\BerkasRahasia::ada($p)) {
                                 return $p;
                             }
                         }
@@ -1529,8 +1529,8 @@ new #[Title('Detail SPR')] class extends Component
                                 {{ __($ttd['role']) }}
                             </div>
                             <div class="flex h-24 items-center justify-center bg-white p-2 dark:bg-zinc-900">
-                                @if ($ttd['path'] && is_file(storage_path('app/public/'.$ttd['path'])))
-                                    <img src="{{ Illuminate\Support\Facades\Storage::disk('public')->url($ttd['path']) }}"
+                                @if (\App\Support\BerkasRahasia::ada($ttd['path']))
+                                    <img src="{{ \App\Support\BerkasRahasia::dataUri($ttd['path']) }}"
                                          alt="ttd-{{ $ttd['role'] }}"
                                          class="max-h-full max-w-full object-contain">
                                 @else

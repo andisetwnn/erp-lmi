@@ -208,6 +208,7 @@ it('menolak membuka form SPR dari booking yang lewat 24 jam', function () {
 it('menyimpan SPR kalau booking masih dalam 24 jam', function () {
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('private');
 
     $booking = bookingPelepasan();
 
@@ -220,6 +221,7 @@ it('menyimpan SPR kalau booking masih dalam 24 jam', function () {
 it('tidak menyimpan SPR kalau batas 24 jam lewat saat form masih terbuka', function () {
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('private');
 
     $booking = bookingPelepasan();
     $form = isiFormSpr(formSpr($booking));

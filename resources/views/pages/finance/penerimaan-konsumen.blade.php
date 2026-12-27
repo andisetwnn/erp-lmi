@@ -422,7 +422,7 @@ new #[Title('Penerimaan Konsumen')] class extends Component
                             <div class="mb-2 text-[10px] font-bold uppercase tracking-wider text-amber-700">{{ __('Bukti Transfer UTJ (upload sales)') }}</div>
                             @php
                                 $ext = strtolower(pathinfo($confirmSpr->utj_bukti_path, PATHINFO_EXTENSION));
-                                $url = \Illuminate\Support\Facades\Storage::disk('public')->url($confirmSpr->utj_bukti_path);
+                                $url = \App\Support\BerkasRahasia::url($confirmSpr->utj_bukti_path);
                             @endphp
                             <div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-950/30">
                                 @if (in_array($ext, ['jpg', 'jpeg', 'png']))

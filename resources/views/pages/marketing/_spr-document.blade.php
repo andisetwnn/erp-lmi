@@ -44,7 +44,7 @@
     // jadi cek null saja tidak cukup — harus cek keberadaan file.
     $pickTtd = function (?string ...$kandidat): ?string {
         foreach ($kandidat as $p) {
-            if ($p && is_file(storage_path('app/public/'.$p))) {
+            if (\App\Support\BerkasRahasia::ada($p)) {
                 return $p;
             }
         }
@@ -457,8 +457,8 @@
                                 {{-- Kolom TTD Konsumen: signature + garis + nama --}}
                                 <div class="flex flex-1 flex-col items-center">
                                     <div class="flex h-16 w-full items-center justify-center overflow-hidden">
-                                        @if ($spr->konsumen_ttd_path && is_file(storage_path('app/public/'.$spr->konsumen_ttd_path)))
-                                            <img src="{{ asset('storage/'.$spr->konsumen_ttd_path) }}"
+                                        @if (\App\Support\BerkasRahasia::ada($spr->konsumen_ttd_path))
+                                            <img src="{{ \App\Support\BerkasRahasia::dataUri($spr->konsumen_ttd_path) }}"
                                                  alt="TTD Konsumen"
                                                  class="h-full w-full object-contain">
                                         @endif
@@ -491,7 +491,7 @@
                 {{-- Area TTD (kosong, gambar TTD ditumpuk di atas nama) --}}
                 <div class="flex h-20 items-end justify-center px-2 pb-1">
                     @if ($ttd['path'])
-                        <img src="{{ Illuminate\Support\Facades\Storage::disk('public')->url($ttd['path']) }}"
+                        <img src="{{ \App\Support\BerkasRahasia::dataUri($ttd['path']) }}"
                              alt="ttd-{{ $ttd['role'] }}"
                              class="max-h-full max-w-full object-contain">
                     @else

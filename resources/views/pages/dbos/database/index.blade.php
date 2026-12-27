@@ -1131,9 +1131,9 @@ new #[Title('Database Konsumen'), Layout('layouts.dbos')] class extends Componen
                         @endif
                     </div>
                     @if ($hasFotoD)
-                        <a href="{{ asset('storage/'.$d->foto_ktp) }}" target="_blank"
+                        <a href="{{ \App\Support\BerkasRahasia::url($d->foto_ktp) }}" target="_blank"
                            class="block overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 transition active:scale-[0.98] dark:border-zinc-700 dark:bg-zinc-800">
-                            <img src="{{ asset('storage/'.$d->foto_ktp) }}" alt="Foto KTP"
+                            <img src="{{ \App\Support\BerkasRahasia::url($d->foto_ktp) }}" alt="Foto KTP"
                                  class="block w-full object-contain" style="max-height: 200px;" />
                         </a>
                     @else

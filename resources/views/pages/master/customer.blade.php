@@ -453,10 +453,10 @@ new #[Title('Master Customer')] class extends Component {
 
             // Upload foto KTP
             if ($this->fotoKtp) {
-                if ($c->foto_ktp && Storage::disk('public')->exists($c->foto_ktp)) {
-                    Storage::disk('public')->delete($c->foto_ktp);
+                if ($c->foto_ktp && \App\Support\BerkasRahasia::ada($c->foto_ktp)) {
+                    \App\Support\BerkasRahasia::hapus($c->foto_ktp);
                 }
-                $c->foto_ktp = FileOptimizer::storeOptimized($this->fotoKtp, 'customer-ktp');
+                $c->foto_ktp = \App\Support\BerkasRahasia::simpan($this->fotoKtp, 'customer-ktp');
             }
 
             $c->fill([
@@ -591,8 +591,8 @@ new #[Title('Master Customer')] class extends Component {
         }
 
         $c = Customer::findOrFail($this->editId);
-        if ($c->foto_ktp && Storage::disk('public')->exists($c->foto_ktp)) {
-            Storage::disk('public')->delete($c->foto_ktp);
+        if ($c->foto_ktp && \App\Support\BerkasRahasia::ada($c->foto_ktp)) {
+            \App\Support\BerkasRahasia::hapus($c->foto_ktp);
         }
         $c->foto_ktp = null;
         $c->updated_by_user_id = Auth::id();
@@ -715,8 +715,8 @@ new #[Title('Master Customer')] class extends Component {
 
         if ($this->deleteEntity === 'customer') {
             $c = Customer::findOrFail($this->deleteId);
-            if ($c->foto_ktp && Storage::disk('public')->exists($c->foto_ktp)) {
-                Storage::disk('public')->delete($c->foto_ktp);
+            if ($c->foto_ktp && \App\Support\BerkasRahasia::ada($c->foto_ktp)) {
+                \App\Support\BerkasRahasia::hapus($c->foto_ktp);
             }
             $c->delete();
             $label = 'Customer';
@@ -879,8 +879,8 @@ new #[Title('Master Customer')] class extends Component {
                                 </flux:table.cell>
                                 <flux:table.cell>
                                     @if ($row->foto_ktp)
-                                        <a href="{{ asset('storage/'.$row->foto_ktp) }}" target="_blank">
-                                            <img src="{{ asset('storage/'.$row->foto_ktp) }}" alt="KTP"
+                                        <a href="{{ \App\Support\BerkasRahasia::url($row->foto_ktp) }}" target="_blank">
+                                            <img src="{{ \App\Support\BerkasRahasia::url($row->foto_ktp) }}" alt="KTP"
                                                  class="h-12 w-16 rounded border border-zinc-200 object-cover dark:border-zinc-700" />
                                         </a>
                                     @else
@@ -1223,7 +1223,7 @@ new #[Title('Master Customer')] class extends Component {
                         <flux:label>{{ __('Foto KTP') }}</flux:label>
                         @if ($fotoKtpPath)
                             <div class="mb-2 flex items-center gap-3">
-                                <img src="{{ asset('storage/'.$fotoKtpPath) }}" alt="KTP"
+                                <img src="{{ \App\Support\BerkasRahasia::url($fotoKtpPath) }}" alt="KTP"
                                      class="h-20 w-32 rounded border border-zinc-200 object-cover dark:border-zinc-700" />
                                 <flux:button size="sm" variant="ghost" type="button" wire:click="removeFotoKtp">
                                     {{ __('Hapus Foto') }}

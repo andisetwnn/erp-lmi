@@ -668,6 +668,7 @@ function submitSprDbos(Booking $booking): void
 it('menyimpan SPR dari DBOS walau tidak ada promo yang berlaku', function () {
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('private');
 
     $booking = bookingSiapSpr('SN');
     submitSprDbos($booking);
@@ -682,6 +683,7 @@ it('menyimpan SPR dari DBOS walau tidak ada promo yang berlaku', function () {
 it('menyimpan SPR dari DBOS beserta promonya kalau ada promo yang berlaku', function () {
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('private');
 
     $promo = $this->svc->simpan([
         'proyek_id' => $this->proyek->id, 'nama' => 'Promo Hari Ini', 'jenis' => 'booking_fee_tetap',

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Master\RencanaAkad;
 use App\Services\RencanaAkadService;
+use App\Support\BerkasRahasia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -102,7 +103,7 @@ class PersetujuanDireksiController extends Controller
 
     /**
      * Decode base64 PNG dari canvas, simpan ke storage.
-     * Path relatif ke disk 'public' — kompatibel dengan {@see rencana-akad-ajudana.blade.php}.
+     * Path relatif ke disk privat (BerkasRahasia) — kompatibel dengan {@see rencana-akad-ajudana.blade.php}.
      */
     private function simpanTtd(RencanaAkad $rencana, string $base64): string
     {
@@ -119,7 +120,7 @@ class PersetujuanDireksiController extends Controller
         }
 
         $path = 'ttd-direksi/rencana-'.$rencana->id.'-'.Str::random(8).'.png';
-        Storage::disk('public')->put($path, $binary);
+        BerkasRahasia::tulis($path, $binary);
 
         return $path;
     }

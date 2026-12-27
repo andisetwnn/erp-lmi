@@ -26,6 +26,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     $this->seed();
     Storage::fake('public');
+    Storage::fake('private');
 
     $this->proyek = Proyek::first();
     $tipe = TipeRumah::where('proyek_id', $this->proyek->id)->first();
@@ -53,7 +54,7 @@ beforeEach(function () {
         'rumah_id' => $rumah->id, 'tanggal_booking' => now(), 'tanggal_expired' => now()->addDay(), 'status' => 'sukses',
     ]);
 
-    Storage::disk('public')->put('konsumen-ttd/spr-lama.png', 'ttd');
+    Storage::disk('private')->put('konsumen-ttd/spr-lama.png', 'ttd');
     $this->spr = Spr::create([
         'booking_id' => $booking->id, 'sales_id' => $this->sales->id, 'prospect_customer_id' => $this->prospect->id,
         'rumah_id' => $rumah->id, 'kategori' => $tipe->kategori, 'nomor_spr' => 'SPR/2026/10/00296',
@@ -93,7 +94,7 @@ it('mereset tanda tangan konsumen sebelum e-Materai lalu bisa membuat link TTD b
         ->and($spr->konsumen_signing_link_hash)->not->toBeNull();
 
     // Gambar TTD lama tetap disimpan sebagai jejak.
-    Storage::disk('public')->assertExists('konsumen-ttd/spr-lama.png');
+    Storage::disk('private')->assertExists('konsumen-ttd/spr-lama.png');
 
     $log = Activity::where('event', 'konsumen.ttd_direset')->sole();
     expect($log->properties['ttd_lama'])->toBe('konsumen-ttd/spr-lama.png')
@@ -173,5 +174,5 @@ it('menolak e-Materai kalau TTD konsumen direset selagi jendela unggah terbuka',
         ->call('submitMateraiUpload');
 
     expect($this->spr->fresh()->materai_stamped_at)->toBeNull()
-        ->and(Storage::disk('public')->allFiles('spr-materai'))->toBe([]);
+        ->and(Storage::disk('private')->allFiles('spr-materai'))->toBe([]);
 });

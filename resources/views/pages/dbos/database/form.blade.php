@@ -528,8 +528,8 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
             return;
         }
 
-        if ($p->foto_ktp && Storage::disk('public')->exists($p->foto_ktp)) {
-            Storage::disk('public')->delete($p->foto_ktp);
+        if ($p->foto_ktp && \App\Support\BerkasRahasia::ada($p->foto_ktp)) {
+            \App\Support\BerkasRahasia::hapus($p->foto_ktp);
         }
 
         $p->foto_ktp = null;
@@ -707,10 +707,10 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
 
                 // Handle foto KTP upload (replace lama kalau ada)
                 if ($this->fotoKtp) {
-                    if ($prospect->foto_ktp && Storage::disk('public')->exists($prospect->foto_ktp)) {
-                        Storage::disk('public')->delete($prospect->foto_ktp);
+                    if ($prospect->foto_ktp && \App\Support\BerkasRahasia::ada($prospect->foto_ktp)) {
+                        \App\Support\BerkasRahasia::hapus($prospect->foto_ktp);
                     }
-                    $payload['foto_ktp'] = FileOptimizer::storeOptimized($this->fotoKtp, 'prospect-ktp');
+                    $payload['foto_ktp'] = \App\Support\BerkasRahasia::simpan($this->fotoKtp, 'prospect-ktp');
                 }
 
                 $prospect->update($payload);
@@ -725,7 +725,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
                 }
             } else {
                 if ($this->fotoKtp) {
-                    $payload['foto_ktp'] = FileOptimizer::storeOptimized($this->fotoKtp, 'prospect-ktp');
+                    $payload['foto_ktp'] = \App\Support\BerkasRahasia::simpan($this->fotoKtp, 'prospect-ktp');
                 }
 
                 $prospect = ProspectCustomer::create($payload);
@@ -869,7 +869,7 @@ new #[Title('Tambah Database Konsumen'), Layout('layouts.dbos')] class extends C
                  }">
                 @php
                     // Preview URL untuk foto SUDAH TERSIMPAN (edit mode). Untuk baru upload, pakai client-side.
-                    $existingPreviewUrl = $fotoKtpPath ? asset('storage/'.$fotoKtpPath) : null;
+                    $existingPreviewUrl = $fotoKtpPath ? \App\Support\BerkasRahasia::url($fotoKtpPath) : null;
                 @endphp
 
                 {{-- Preview: client-side (baru upload) prioritas, fallback existing --}}

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BerkasRahasiaController;
 use App\Http\Controllers\BukuBesarPdfController;
 use App\Http\Controllers\JurnalLampiranController;
 use App\Http\Controllers\LaporanAkuntingPdfController;
@@ -10,6 +11,7 @@ use App\Models\Master\PesananPembelian;
 use App\Models\Master\Sales;
 use App\Models\Master\Spr;
 use App\Models\Master\SprRealisasiPembayaran;
+use App\Support\BerkasRahasia;
 use App\Support\Panduan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -66,13 +68,20 @@ Route::get('spr/download/{token}/file', function (string $token) {
     // Gate: NIK harus sudah diverifikasi di halaman download sebelumnya
     abort_unless(session()->get('spr-dl-nik-ok:'.$token) === true, 403, 'Verifikasi NIK dulu di halaman download.');
 
-    $path = storage_path('app/public/'.$spr->materai_file_path);
-    abort_unless(is_file($path), 404, 'File tidak ditemukan.');
+    $path = BerkasRahasia::jalur($spr->materai_file_path);
+    abort_unless($path, 404, 'File tidak ditemukan.');
 
     return response()->download($path, 'SPR-'.$spr->nomor_display.'-final.pdf', [
         'Content-Type' => 'application/pdf',
     ]);
 })->name('spr.download.file');
+
+// Berkas rahasia (KTP, tanda tangan, bukti transfer, SPR bermeterai) — hanya lewat alamat bertanda
+// tangan yang kedaluwarsa, dibuat oleh halaman yang sudah memeriksa hak aksesnya (audit keamanan K2/T1).
+Route::get('berkas/{path}', BerkasRahasiaController::class)
+    ->where('path', '.*')
+    ->middleware('signed:relative')
+    ->name('berkas.lihat');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Dashboard dispatcher — redirect ke dashboard per role
@@ -500,8 +509,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('spr/{id}/materai-pdf', function (int $id) {
             $spr = Spr::findOrFail($id);
             abort_if(! $spr->materai_file_path, 404, 'File materai belum tersedia.');
-            $path = storage_path('app/public/'.$spr->materai_file_path);
-            abort_unless(is_file($path), 404, 'File tidak ditemukan.');
+            $path = BerkasRahasia::jalur($spr->materai_file_path);
+            abort_unless($path, 404, 'File tidak ditemukan.');
 
             return response()->file($path, ['Content-Type' => 'application/pdf']);
         })->where('id', '[0-9]+')->middleware('permission:spr.cetak')->name('spr.materai-pdf');

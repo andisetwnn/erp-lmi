@@ -29,12 +29,12 @@ new #[Title('Tanda Tangan')] class extends Component
             return;
         }
 
-        if ($user->tanda_tangan_path && Storage::disk('public')->exists($user->tanda_tangan_path)) {
-            Storage::disk('public')->delete($user->tanda_tangan_path);
+        if ($user->tanda_tangan_path && \App\Support\BerkasRahasia::ada($user->tanda_tangan_path)) {
+            \App\Support\BerkasRahasia::hapus($user->tanda_tangan_path);
         }
 
         $filename = 'tanda-tangan/user/'.$user->id.'-'.now()->timestamp.'.png';
-        Storage::disk('public')->put($filename, $imageData);
+        \App\Support\BerkasRahasia::tulis($filename, $imageData);
 
         $user->update(['tanda_tangan_path' => $filename]);
 
@@ -49,8 +49,8 @@ new #[Title('Tanda Tangan')] class extends Component
 
         $user = Auth::user();
 
-        if ($user->tanda_tangan_path && Storage::disk('public')->exists($user->tanda_tangan_path)) {
-            Storage::disk('public')->delete($user->tanda_tangan_path);
+        if ($user->tanda_tangan_path && \App\Support\BerkasRahasia::ada($user->tanda_tangan_path)) {
+            \App\Support\BerkasRahasia::hapus($user->tanda_tangan_path);
         }
 
         $user->update(['tanda_tangan_path' => null]);
@@ -69,7 +69,7 @@ new #[Title('Tanda Tangan')] class extends Component
                     <flux:label>{{ __('Tanda Tangan Terdaftar') }}</flux:label>
                     <div class="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
                         <div class="rounded-lg bg-white p-3">
-                            <img src="{{ Storage::disk('public')->url(auth()->user()->tanda_tangan_path) }}"
+                            <img src="{{ \App\Support\BerkasRahasia::url(auth()->user()->tanda_tangan_path) }}"
                                  alt="TTD"
                                  class="mx-auto h-28 w-auto object-contain">
                         </div>

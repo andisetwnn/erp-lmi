@@ -353,8 +353,8 @@ new #[Title('Form Booking'), Layout('layouts.dbos')] class extends Component
                         @if ($selectedProspect->foto_ktp)
                             <div class="mt-2">
                                 <div class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{{ __('Foto KTP') }}</div>
-                                <a href="{{ asset('storage/'.$selectedProspect->foto_ktp) }}" target="_blank">
-                                    <img src="{{ asset('storage/'.$selectedProspect->foto_ktp) }}" alt="KTP"
+                                <a href="{{ \App\Support\BerkasRahasia::url($selectedProspect->foto_ktp) }}" target="_blank">
+                                    <img src="{{ \App\Support\BerkasRahasia::url($selectedProspect->foto_ktp) }}" alt="KTP"
                                          class="mt-1 h-20 w-32 rounded border border-zinc-200 object-cover" />
                                 </a>
                             </div>

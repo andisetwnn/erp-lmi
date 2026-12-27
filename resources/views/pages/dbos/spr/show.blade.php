@@ -115,12 +115,12 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
         ], [], ['utjBuktiNew' => 'bukti transfer']);
 
         // Hapus file lama
-        if ($this->spr->utj_bukti_path && Storage::disk('public')->exists($this->spr->utj_bukti_path)) {
-            Storage::disk('public')->delete($this->spr->utj_bukti_path);
+        if ($this->spr->utj_bukti_path && \App\Support\BerkasRahasia::ada($this->spr->utj_bukti_path)) {
+            \App\Support\BerkasRahasia::hapus($this->spr->utj_bukti_path);
         }
 
         // Upload file baru + update DB
-        $newPath = FileOptimizer::storeOptimized($this->utjBuktiNew, 'utj-bukti');
+        $newPath = \App\Support\BerkasRahasia::simpan($this->utjBuktiNew, 'utj-bukti');
         $this->spr->update(['utj_bukti_path' => $newPath]);
         $this->spr->refresh();
         $this->utjBuktiNew = null;
@@ -586,13 +586,13 @@ new #[Title('Detail SPR'), Layout('layouts.dbos')] class extends Component
                     </div>
                     @php $ext = strtolower(pathinfo($spr->utj_bukti_path, PATHINFO_EXTENSION)); @endphp
                     @if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp']))
-                        <a href="{{ asset('storage/'.$spr->utj_bukti_path) }}" target="_blank" class="block">
-                            <img src="{{ asset('storage/'.$spr->utj_bukti_path) }}" alt="Bukti UTJ"
+                        <a href="{{ \App\Support\BerkasRahasia::url($spr->utj_bukti_path) }}" target="_blank" class="block">
+                            <img src="{{ \App\Support\BerkasRahasia::url($spr->utj_bukti_path) }}" alt="Bukti UTJ"
                                  class="h-40 w-full rounded-lg border border-zinc-200 object-cover dark:border-zinc-700" />
                         </a>
                         <p class="mt-1.5 text-center text-[10px] text-zinc-500">{{ __('Ketuk untuk lihat ukuran penuh') }}</p>
                     @else
-                        <a href="{{ asset('storage/'.$spr->utj_bukti_path) }}" target="_blank"
+                        <a href="{{ \App\Support\BerkasRahasia::url($spr->utj_bukti_path) }}" target="_blank"
                            class="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-amber-700 shadow-sm dark:bg-zinc-900 dark:text-amber-400">
                             <flux:icon.document class="size-4" />
                             {{ __('Lihat file bukti') }} (.{{ $ext }})

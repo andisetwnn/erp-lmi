@@ -105,7 +105,7 @@ new #[Title('e-Materai')] class extends Component
             'materaiFile.max' => 'Ukuran maksimum 5 MB.',
         ]);
 
-        $path = FileOptimizer::storeOptimized($this->materaiFile, 'spr-materai');
+        $path = \App\Support\BerkasRahasia::simpan($this->materaiFile, 'spr-materai');
 
         // Dicek ulang di dalam kunci: TTD konsumen bisa direset Marketing selagi jendela unggah terbuka.
         $penolakan = DB::transaction(function () use ($path) {
@@ -130,7 +130,7 @@ new #[Title('e-Materai')] class extends Component
         });
 
         if ($penolakan) {
-            Storage::disk('public')->delete($path);
+            \App\Support\BerkasRahasia::hapus($path);
             Flux::toast(variant: 'warning', text: $penolakan);
 
             return;

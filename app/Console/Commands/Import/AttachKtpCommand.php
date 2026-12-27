@@ -11,13 +11,13 @@ use Illuminate\Support\Facades\DB;
  * Pasang foto KTP ke prospect & customer berdasarkan nama file = NIK.
  *
  * File sudah dikonversi ke JPG di lokal (PDF hasil scan tidak bisa ditampilkan <img>),
- * lalu diunggah apa adanya ke storage/app/public/prospect-ktp/. Perintah ini hanya
+ * lalu diunggah apa adanya ke storage/app/private/prospect-ktp/. Perintah ini hanya
  * menautkan path-nya ke record — aman dijalankan berulang.
  */
 class AttachKtpCommand extends Command
 {
     protected $signature = 'import:attach-ktp
-        {--dir=prospect-ktp : Folder di dalam storage/app/public}
+        {--dir=prospect-ktp : Folder di dalam storage/app/private}
         {--overwrite : Timpa foto_ktp yang sudah terisi}
         {--dry-run : Tampilkan rencana tanpa menyimpan}';
 
@@ -26,7 +26,8 @@ class AttachKtpCommand extends Command
     public function handle(): int
     {
         $dir = trim((string) $this->option('dir'), '/');
-        $path = storage_path("app/public/$dir");
+        // Berkas KTP disimpan di disk privat sejak audit keamanan 27 Des 2026.
+        $path = storage_path("app/private/$dir");
 
         if (! is_dir($path)) {
             $this->error("Folder tidak ditemukan: $path");

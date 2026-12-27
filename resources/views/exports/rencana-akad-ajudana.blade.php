@@ -371,8 +371,7 @@
                                     if (! $user?->tanda_tangan_path) {
                                         return null;
                                     }
-                                    $abs = storage_path('app/public/'.$user->tanda_tangan_path);
-                                    return is_file($abs) ? $abs : null;
+                                    return \App\Support\BerkasRahasia::jalur($user->tanda_tangan_path);
                                 };
                                 $ttdDibuat = $ttdPath($rencana->createdBy);
                                 // "Mengetahui" = Project Manager yang menyetujui via halaman approval.
@@ -381,13 +380,12 @@
                                 $ttdMengetahui = $ttdPath($rencana->diketahuiBy ?? $rencana->diajukanBy);
                                 // "Disetujui" = Direksi via magic link. TTD digambar di layar
                                 // dan disimpan di kolom `direksi_ttd_path` (relatif ke disk
-                                // 'public'). Nama-nya di-hardcode di bawah karena Direksi
+                                // privat BerkasRahasia). Nama-nya di-hardcode di bawah karena Direksi
                                 // pakai nama gabungan "Haryanto / Julianto Boentaran".
                                 $ttdDireksiRelPath = $rencana->direksi_ttd_path;
                                 $ttdDisetujui = null;
                                 if ($ttdDireksiRelPath) {
-                                    $abs = storage_path('app/public/'.ltrim($ttdDireksiRelPath, '/'));
-                                    $ttdDisetujui = is_file($abs) ? $abs : null;
+                                    $ttdDisetujui = \App\Support\BerkasRahasia::jalur(ltrim($ttdDireksiRelPath, '/'));
                                 }
                                 // Fallback lama (user login manual sebagai direksi) — tetap
                                 // dipakai supaya rencana yang di-Fix sebelum fitur link ada

@@ -145,7 +145,7 @@ new #[Title('Tanda Tangan SPR'), Layout('layouts.public')] class extends Compone
         }
 
         $filename = 'konsumen-ttd/spr-'.$spr->id.'-'.now()->timestamp.'.png';
-        Storage::disk('public')->put($filename, $imageData);
+        \App\Support\BerkasRahasia::tulis($filename, $imageData);
 
         $now = now();
         $spr->update([

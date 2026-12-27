@@ -26,6 +26,7 @@ beforeEach(function () {
     $this->seed();
     Storage::fake('public');
     Storage::fake('local');
+    Storage::fake('private');
 
     $this->proyek = Proyek::first();
     $this->tipe = TipeRumah::where('proyek_id', $this->proyek->id)->where('kategori', 'subsidi')->first();

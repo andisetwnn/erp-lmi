@@ -9,7 +9,7 @@ use App\Models\Master\Spr;
 use App\Models\Master\TipeRumah;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -24,8 +24,9 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     $this->seed();
 
-    $this->folder = 'ttd-uji-'.uniqid();
-    File::ensureDirectoryExists(storage_path('app/public/'.$this->folder));
+    // Tanda tangan ada di disk privat dan disematkan sebagai data gambar (audit keamanan K2/T1).
+    Storage::fake('private');
+    $this->folder = 'tanda-tangan/sales';
 
     $proyek = Proyek::first();
     $tipe = TipeRumah::where('proyek_id', $proyek->id)->first();
@@ -56,13 +57,9 @@ beforeEach(function () {
     $this->admin->assignRole('super-admin');
 });
 
-afterEach(function () {
-    File::deleteDirectory(storage_path('app/public/'.$this->folder));
-});
-
 it('memakai TTD terdaftar sales kalau file snapshot di SPR sudah terhapus', function () {
     $baru = $this->folder.'/ttd-baru.png';
-    File::put(storage_path('app/public/'.$baru), 'png');
+    Storage::disk('private')->put($baru, 'ttd-baru');
 
     $this->sales->forceFill(['tanda_tangan_path' => $baru])->save();
     $this->spr->forceFill(['ttd_sales_path' => $this->folder.'/ttd-lama-terhapus.png'])->save();
@@ -70,15 +67,14 @@ it('memakai TTD terdaftar sales kalau file snapshot di SPR sudah terhapus', func
     Livewire::actingAs($this->admin)
         ->test('pages::marketing.spr-show', ['id' => $this->spr->id])
         ->set('activeTab', 'spr')
-        ->assertSeeHtml('ttd-baru.png')
-        ->assertDontSeeHtml('ttd-lama-terhapus.png');
+        ->assertSeeHtml(base64_encode('ttd-baru'));
 });
 
 it('tetap memakai snapshot SPR selama filenya masih ada', function () {
     $lama = $this->folder.'/ttd-snapshot.png';
     $baru = $this->folder.'/ttd-baru.png';
-    File::put(storage_path('app/public/'.$lama), 'png');
-    File::put(storage_path('app/public/'.$baru), 'png');
+    Storage::disk('private')->put($lama, 'ttd-snapshot');
+    Storage::disk('private')->put($baru, 'ttd-baru');
 
     $this->sales->forceFill(['tanda_tangan_path' => $baru])->save();
     $this->spr->forceFill(['ttd_sales_path' => $lama])->save();
@@ -86,6 +82,6 @@ it('tetap memakai snapshot SPR selama filenya masih ada', function () {
     Livewire::actingAs($this->admin)
         ->test('pages::marketing.spr-show', ['id' => $this->spr->id])
         ->set('activeTab', 'spr')
-        ->assertSeeHtml('ttd-snapshot.png')
-        ->assertDontSeeHtml('ttd-baru.png');
+        ->assertSeeHtml(base64_encode('ttd-snapshot'))
+        ->assertDontSeeHtml(base64_encode('ttd-baru'));
 });

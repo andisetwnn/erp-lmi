@@ -45,12 +45,12 @@ new #[Title('Profil Sales'), Layout('layouts.dbos')] class extends Component
         }
 
         // Hapus TTD lama kalau ada
-        if ($sales->tanda_tangan_path && Storage::disk('public')->exists($sales->tanda_tangan_path)) {
-            Storage::disk('public')->delete($sales->tanda_tangan_path);
+        if ($sales->tanda_tangan_path && \App\Support\BerkasRahasia::ada($sales->tanda_tangan_path)) {
+            \App\Support\BerkasRahasia::hapus($sales->tanda_tangan_path);
         }
 
         $filename = 'tanda-tangan/sales/'.$sales->id.'-'.now()->timestamp.'.png';
-        Storage::disk('public')->put($filename, $imageData);
+        \App\Support\BerkasRahasia::tulis($filename, $imageData);
 
         $sales->update(['tanda_tangan_path' => $filename]);
 
@@ -64,8 +64,8 @@ new #[Title('Profil Sales'), Layout('layouts.dbos')] class extends Component
         /** @var Sales $sales */
         $sales = Auth::guard('sales')->user();
 
-        if ($sales->tanda_tangan_path && Storage::disk('public')->exists($sales->tanda_tangan_path)) {
-            Storage::disk('public')->delete($sales->tanda_tangan_path);
+        if ($sales->tanda_tangan_path && \App\Support\BerkasRahasia::ada($sales->tanda_tangan_path)) {
+            \App\Support\BerkasRahasia::hapus($sales->tanda_tangan_path);
         }
 
         $sales->update(['tanda_tangan_path' => null]);
@@ -150,7 +150,7 @@ new #[Title('Profil Sales'), Layout('layouts.dbos')] class extends Component
                     </button>
                 </div>
                 <div class="rounded-lg bg-white p-2">
-                    <img src="{{ Storage::disk('public')->url($sales->tanda_tangan_path) }}"
+                    <img src="{{ \App\Support\BerkasRahasia::url($sales->tanda_tangan_path) }}"
                          alt="TTD"
                          class="mx-auto h-24 w-auto object-contain">
                 </div>
