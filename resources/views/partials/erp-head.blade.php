@@ -17,7 +17,9 @@
 <script>
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw-erp.js', { scope: '/' })
+            // ?v=2 (28 Des 2026): CDN Hostinger sempat menyimpan sw-erp.js lama (tanpa penangan
+            // notifikasi) sampai 7 hari. Alamat baru memaksa semua HP memakai versi terbaru.
+            navigator.serviceWorker.register('/sw-erp.js?v=2', { scope: '/', updateViaCache: 'none' })
                 .catch((e) => console.warn('Service worker ERP gagal didaftarkan:', e));
         });
     }
