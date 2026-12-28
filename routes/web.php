@@ -93,7 +93,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // dashboard role lain — tapi ia tetap bisa melihat semuanya lewat pemilih
         // tampilan di header.
         return redirect(match (true) {
-            $user->hasRole('direktur') => route('dashboard.direksi'),
+            $user->hasAnyRole(['direktur', 'advisor']) => route('dashboard.direksi'),
             $user->hasAnyRole(['finance', 'staf-keuangan']) => route('dashboard.finance'),
             $user->hasRole('project-manager') => route('dashboard.pm'),
             $user->hasRole('admin-kpr') => route('dashboard.kpr'),
@@ -117,7 +117,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('role:finance|staf-keuangan|super-admin')->group(function () {
         Route::livewire('dashboard/finance', 'pages::dashboard.finance')->name('dashboard.finance');
     });
-    Route::middleware('role:direktur|super-admin')->group(function () {
+    Route::middleware('role:direktur|advisor|super-admin')->group(function () {
         Route::livewire('dashboard/direksi', 'pages::dashboard.direksi')->name('dashboard.direksi');
     });
     Route::middleware('role:admin-kpr|super-admin')->group(function () {
@@ -162,59 +162,61 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // MASTER — permission granular per entitas (spatie OR syntax: "master.kelola|master.<x>.kelola")
     Route::prefix('master')->name('master.')->group(function () {
-        Route::middleware('permission:master.kelola|master.perusahaan.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.perusahaan.kelola|lihat.semua')->group(function () {
             Route::livewire('perusahaan', 'pages::master.perusahaan')->name('perusahaan.index');
             Route::livewire('bank', 'pages::master.bank')->name('bank.index');
         });
-        Route::middleware('permission:master.kelola|master.proyek.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.proyek.kelola|lihat.semua')->group(function () {
             Route::livewire('proyek', 'pages::master.proyek')->name('proyek.index');
-            Route::livewire('proyek/{id}/siteplan-mapping', 'pages::master.proyek-siteplan-mapping')->name('proyek.siteplan-mapping');
+            Route::livewire('proyek/{id}/siteplan-mapping', 'pages::master.proyek-siteplan-mapping')
+                ->middleware('permission:master.kelola|master.proyek.kelola')->name('proyek.siteplan-mapping');
         });
-        Route::middleware('permission:master.kelola|master.tipe.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.tipe.kelola|lihat.semua')->group(function () {
             Route::livewire('tipe-rumah', 'pages::master.tipe-rumah')->name('tipe-rumah.index');
         });
-        Route::middleware('permission:master.kelola|master.rumah.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.rumah.kelola|lihat.semua')->group(function () {
             Route::livewire('rumah', 'pages::master.rumah')->name('rumah.index');
         });
-        Route::middleware('permission:master.kelola|master.va.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.va.kelola|lihat.semua')->group(function () {
             Route::livewire('virtual-account', 'pages::master.virtual-account')->name('virtual-account.index');
         });
-        Route::middleware('permission:master.kelola|master.bankkpr.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.bankkpr.kelola|lihat.semua')->group(function () {
             Route::livewire('bank-kpr', 'pages::master.bank-kpr')->name('bank-kpr.index');
         });
-        Route::middleware('permission:master.kelola|master.customer.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.customer.kelola|lihat.semua')->group(function () {
             Route::livewire('customer', 'pages::master.customer')->name('customer.index');
             Route::livewire('prospect-customer', 'pages::master.prospect-customer')->name('prospect-customer.index');
         });
-        Route::middleware('permission:master.kelola|master.sales.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.sales.kelola|lihat.semua')->group(function () {
             Route::livewire('sales', 'pages::master.sales')->name('sales.index');
         });
-        Route::middleware('permission:master.kelola|master.notaris.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.notaris.kelola|lihat.semua')->group(function () {
             Route::livewire('notaris', 'pages::master.notaris')->name('notaris.index');
         });
-        Route::middleware('permission:master.kelola|master.subcon.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.subcon.kelola|lihat.semua')->group(function () {
             Route::livewire('subcon', 'pages::master.subcon')->name('subcon.index');
-            Route::livewire('subcon/registrasi', 'pages::master.subcon-create')->name('subcon.create');
+            Route::livewire('subcon/registrasi', 'pages::master.subcon-create')
+                ->middleware('permission:master.kelola|master.subcon.kelola')->name('subcon.create');
             Route::livewire('subcon/{id}', 'pages::master.subcon-show')
                 ->name('subcon.show')->where('id', '[0-9]+');
         });
-        Route::middleware('permission:master.kelola|master.supplier.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.supplier.kelola|lihat.semua')->group(function () {
             Route::livewire('supplier', 'pages::master.supplier')->name('supplier.index');
         });
-        Route::middleware('permission:master.kelola|master.coa.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|master.coa.kelola|lihat.semua')->group(function () {
             Route::livewire('coa', 'pages::master.coa')->name('coa.index');
         });
-        Route::middleware('permission:master.kelola')->group(function () {
+        Route::middleware('permission:master.kelola|lihat.semua')->group(function () {
             Route::livewire('alasan-pembatalan', 'pages::master.alasan-pembatalan')->name('alasan-pembatalan.index');
         });
     });
 
     // MARKETING — Target/RAB
-    Route::middleware('permission:promo.kelola')->prefix('marketing')->name('marketing.')->group(function () {
+    Route::middleware('permission:promo.kelola|lihat.semua')->prefix('marketing')->name('marketing.')->group(function () {
         Route::livewire('promo', 'pages::marketing.promo-penjualan')->name('promo.index');
     });
 
-    Route::middleware('permission:target.kelola')->prefix('marketing')->name('marketing.')->group(function () {
+    Route::middleware('permission:target.kelola|lihat.semua')->prefix('marketing')->name('marketing.')->group(function () {
         Route::livewire('target', 'pages::marketing.target')->name('target.index');
     });
 
@@ -286,7 +288,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 
     // FINANCE — proses approval, jurnal, dll
-    Route::middleware('permission:pembayaran.kelola')->prefix('finance')->name('finance.')->group(function () {
+    Route::middleware('permission:pembayaran.kelola|lihat.semua')->prefix('finance')->name('finance.')->group(function () {
         Route::livewire('penerimaan-konsumen', 'pages::finance.penerimaan-konsumen')->name('penerimaan-konsumen.index');
         Route::livewire('tempel-materai', 'pages::finance.tempel-materai')->name('tempel-materai.index');
     });
@@ -355,7 +357,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('input-jurnal.index');
 
         // Jurnal Umum
-        Route::middleware('permission:jurnal.umum.kelola')->group(function () {
+        Route::middleware('permission:jurnal.umum.kelola|lihat.semua')->group(function () {
             Route::livewire('jurnal-umum', 'pages::akunting.jurnal-umum')->name('jurnal-umum.index');
         });
 

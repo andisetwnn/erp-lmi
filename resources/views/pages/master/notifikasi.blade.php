@@ -191,9 +191,9 @@ new #[Title('Pengaturan Notifikasi')] class extends Component
     public function labelPeran(string $nama): string
     {
         return [
-            'super-admin' => 'Super Admin', 'direktur' => 'Direktur', 'project-manager' => 'Project Manager',
+            'super-admin' => 'Super Admin', 'direktur' => 'Direksi', 'project-manager' => 'Project Manager',
             'finance' => 'Keuangan', 'staf-keuangan' => 'Staf Keuangan', 'admin-kpr' => 'Admin KPR',
-            'admin-sales' => 'Admin Sales', 'admin-teknik' => 'Admin Teknik', 'admin-legal' => 'Admin Legal',
+            'admin-sales' => 'Admin Sales', 'admin-teknik' => 'Admin Teknik', 'admin-legal' => 'Admin Legal', 'advisor' => 'Advisor',
         ][$nama] ?? ucwords(str_replace('-', ' ', $nama));
     }
 

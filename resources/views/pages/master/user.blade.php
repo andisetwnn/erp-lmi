@@ -162,6 +162,8 @@ new #[Title('Pengguna Sistem')] class extends Component
         'log.lihat'                 => 'Lihat Log Aktivitas',
         'monitoring.lihat'          => 'Monitoring & Notifikasi Umum',
         'notifikasi.keuangan'       => 'Notifikasi Khusus Keuangan',
+        // Mode lihat
+        'lihat.semua'               => 'Lihat Semua (Mode Lihat Saja)',
     ];
 
     // Deskripsi tiap permission (untuk info di UI matrix)
@@ -245,6 +247,7 @@ new #[Title('Pengguna Sistem')] class extends Component
         'log.lihat'                 => 'Melihat Log Aktivitas (audit trail seluruh tindakan pengguna di dalam sistem).',
         'monitoring.lihat'          => 'Melihat feed monitoring realtime seluruh aktivitas sistem. Isi lonceng dan notifikasi HP diatur di User Akses › Notifikasi.',
         'notifikasi.keuangan'       => 'Tidak berpengaruh lagi — isi lonceng dan notifikasi HP tiap peran sekarang diatur di User Akses › Notifikasi.',
+        'lihat.semua'               => 'Membuka hampir semua halaman — termasuk Master Data, Jurnal Umum, Penerimaan Konsumen, e-Materai, Promo, dan Target — tanpa bisa menambah, mengubah, menghapus, atau mengunggah apa pun. Tombol aksi disembunyikan dan sistem menolak setiap perubahan. Peran Advisor.',
     ];
 
     // Remap prefix permission ke nama group yang lebih ringkas (biar akunting jadi 1 section, bukan 7)
@@ -264,6 +267,7 @@ new #[Title('Pengguna Sistem')] class extends Component
         'biayatambahan' => 'biaya tambahan',
         'notifikasi'  => 'monitoring',
         'utj'         => 'pembayaran',
+        'lihat'       => 'mode lihat',
     ];
 
     protected function defaultSortBy(): ?string
@@ -396,8 +400,10 @@ new #[Title('Pengguna Sistem')] class extends Component
             'renameNewName' => 'nama role baru',
         ]);
 
-        if ($this->renameOldName === 'super-admin') {
-            Flux::toast(variant: 'warning', text: 'Role super-admin tidak bisa diubah namanya.');
+        // Peran bawaan dipakai langsung oleh kode (arah dashboard, rekap panduan, versi laporan, dst.);
+        // namanya tidak boleh berubah. Label tampilannya diatur di $roleBadgeMap.
+        if (array_key_exists($this->renameOldName, \Database\Seeders\RolePermissionSeeder::matriksRole())) {
+            Flux::toast(variant: 'warning', text: 'Peran bawaan sistem tidak bisa diganti namanya — dipakai langsung oleh aplikasi.');
             return;
         }
 
@@ -703,7 +709,7 @@ new #[Title('Pengguna Sistem')] class extends Component
 @php
     $roleBadgeMap = [
         'super-admin'     => ['label' => 'Super Admin',     'cls' => 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'],
-        'direktur'        => ['label' => 'Direktur',        'cls' => 'bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300'],
+        'direktur'        => ['label' => 'Direksi',         'cls' => 'bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300'],
         'project-manager' => ['label' => 'Project Manager', 'cls' => 'bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300'],
         'finance'         => ['label' => 'Keuangan',        'cls' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'],
         'staf-keuangan'   => ['label' => 'Staf Keuangan',   'cls' => 'bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-300'],
@@ -711,6 +717,7 @@ new #[Title('Pengguna Sistem')] class extends Component
         'admin-sales'     => ['label' => 'Admin Sales',     'cls' => 'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'],
         'admin-teknik'    => ['label' => 'Admin Teknik',    'cls' => 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'],
         'admin-legal'     => ['label' => 'Admin Legal',     'cls' => 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/50 dark:text-cyan-300'],
+        'advisor'         => ['label' => 'Advisor',         'cls' => 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'],
     ];
     // Role baru yang belum masuk daftar di atas tetap tampil rapi ("admin-gudang" → "Admin Gudang").
     $labelRole = fn (string $nama) => $roleBadgeMap[$nama]['label'] ?? ucwords(str_replace('-', ' ', $nama));

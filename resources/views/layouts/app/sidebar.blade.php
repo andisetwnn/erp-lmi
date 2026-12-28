@@ -3,6 +3,9 @@
     <head>
         @include('partials.head')
         @include('partials.erp-head')
+        @if (\App\Support\ModeLihat::aktif())
+            @include('partials.mode-lihat')
+        @endif
     </head>
     <body class="min-h-screen bg-white dark:bg-zinc-800">
         {{-- Sidebar item: izinkan wrap multi-baris untuk label panjang --}}
@@ -84,11 +87,11 @@
                 @canany([
                     'master.kelola', 'master.perusahaan.kelola', 'master.proyek.kelola',
                     'master.tipe.kelola', 'master.rumah.kelola', 'master.va.kelola',
-                    'master.sales.kelola', 'master.notaris.kelola', 'master.customer.kelola',
+                    'master.sales.kelola', 'master.notaris.kelola', 'master.customer.kelola', 'lihat.semua',
                 ])
                     <flux:sidebar.group :heading="__('Master Data')" icon="folder" expandable
                                         :expanded="request()->routeIs('master.*')">
-                        @canany(['master.kelola', 'master.perusahaan.kelola'])
+                        @canany(['master.kelola', 'master.perusahaan.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="building-office-2" :href="route('master.perusahaan.index')"
                                                :current="request()->routeIs('master.perusahaan.*')" wire:navigate>
                                 {{ __('Perusahaan') }}
@@ -98,49 +101,49 @@
                                 {{ __('Bank') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.proyek.kelola'])
+                        @canany(['master.kelola', 'master.proyek.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="home-modern" :href="route('master.proyek.index')"
                                                :current="request()->routeIs('master.proyek.*')" wire:navigate>
                                 {{ __('Proyek') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.tipe.kelola'])
+                        @canany(['master.kelola', 'master.tipe.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="cube" :href="route('master.tipe-rumah.index')"
                                                :current="request()->routeIs('master.tipe-rumah.*')" wire:navigate>
                                 {{ __('Tipe Rumah') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.rumah.kelola'])
+                        @canany(['master.kelola', 'master.rumah.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="key" :href="route('master.rumah.index')"
                                                :current="request()->routeIs('master.rumah.*')" wire:navigate>
                                 {{ __('Rumah') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.va.kelola'])
+                        @canany(['master.kelola', 'master.va.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="credit-card" :href="route('master.virtual-account.index')"
                                                :current="request()->routeIs('master.virtual-account.*')" wire:navigate>
                                 {{ __('Virtual Account') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.sales.kelola'])
+                        @canany(['master.kelola', 'master.sales.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="user-group" :href="route('master.sales.index')"
                                                :current="request()->routeIs('master.sales.*')" wire:navigate>
                                 {{ __('Sales') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.notaris.kelola'])
+                        @canany(['master.kelola', 'master.notaris.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="identification" :href="route('master.notaris.index')"
                                                :current="request()->routeIs('master.notaris.*')" wire:navigate>
                                 {{ __('Notaris') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.subcon.kelola'])
+                        @canany(['master.kelola', 'master.subcon.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="wrench" :href="route('master.subcon.index')"
                                                :current="request()->routeIs('master.subcon.*')" wire:navigate>
                                 {{ __('Subcon') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.customer.kelola'])
+                        @canany(['master.kelola', 'master.customer.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="users" :href="route('master.customer.index')"
                                                :current="request()->routeIs('master.customer.*')" wire:navigate>
                                 {{ __('Customer') }}
@@ -152,31 +155,31 @@
                 @canany(['spr.lihat', 'master.kelola', 'master.customer.kelola', 'pembayaran.kelola', 'target.kelola', 'promo.kelola'])
                     <flux:sidebar.group :heading="__('Marketing')" icon="megaphone" expandable
                                         :expanded="request()->routeIs('marketing.*') || request()->routeIs('master.prospect-customer.*') || request()->routeIs('finance.tempel-materai.*')">
-                        @canany(['master.kelola', 'master.customer.kelola'])
+                        @canany(['master.kelola', 'master.customer.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="funnel" :href="route('master.prospect-customer.index')"
                                                :current="request()->routeIs('master.prospect-customer.*')" wire:navigate>
                                 {{ __('Prospect Customer') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @can('target.kelola')
+                        @canany(['target.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="flag" :href="route('marketing.target.index')"
                                                :current="request()->routeIs('marketing.target.*')" wire:navigate>
                                 {{ __('Target / RAB') }}
                             </flux:sidebar.item>
-                        @endcan
-                        @can('promo.kelola')
+                        @endcanany
+                        @canany(['promo.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="ticket" :href="route('marketing.promo.index')"
                                                :current="request()->routeIs('marketing.promo.*')" wire:navigate>
                                 {{ __('Promo Penjualan') }}
                             </flux:sidebar.item>
-                        @endcan
+                        @endcanany
                         @can('spr.lihat')
                             <flux:sidebar.item icon="document-text" :href="route('marketing.spr.index')"
                                                :current="request()->routeIs('marketing.spr.*')" wire:navigate>
                                 {{ __('SPR') }}
                             </flux:sidebar.item>
                         @endcan
-                        @can('pembayaran.kelola')
+                        @canany(['pembayaran.kelola', 'lihat.semua'])
                             @php
                                 // Mengikuti proyek aktif, sama seperti halamannya.
                                 $countMaterai = \App\Models\Master\Spr::query()
@@ -194,7 +197,7 @@
                                                wire:navigate>
                                 {{ __('e-Materai') }}
                             </flux:sidebar.item>
-                        @endcan
+                        @endcanany
                     </flux:sidebar.group>
                 @endif
 
@@ -264,7 +267,7 @@
                                 {{ __('Rencana Akad') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.bankkpr.kelola'])
+                        @canany(['master.kelola', 'master.bankkpr.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="building-library" :href="route('master.bank-kpr.index')"
                                                :current="request()->routeIs('master.bank-kpr.*')" wire:navigate>
                                 {{ __('Bank KPR') }}
@@ -366,7 +369,7 @@
                                 {{ __('Laporan') }}
                             </flux:sidebar.item>
                         @endcanany
-                        @canany(['master.kelola', 'master.supplier.kelola'])
+                        @canany(['master.kelola', 'master.supplier.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="building-storefront" :href="route('master.supplier.index')"
                                                :current="request()->routeIs('master.supplier.*')" wire:navigate>
                                 {{ __('Supplier') }}
@@ -381,7 +384,7 @@
                     </flux:sidebar.group>
                 @endcanany
 
-                @can('pembayaran.kelola')
+                @canany(['pembayaran.kelola', 'lihat.semua'])
                     @php
                         $countUtj = \App\Models\Master\Spr::where('status', 'submitted')
                             ->whereHas('rumah', fn ($r) => $r->where('proyek_id', \App\Support\ProyekAktif::id() ?? 0))
@@ -397,7 +400,7 @@
                             {{ __('Penerimaan Konsumen') }}
                         </flux:sidebar.item>
                     </flux:sidebar.group>
-                @endcan
+                @endcanany
 
                 @if (auth()->user()?->can('jurnal.umum.kelola')
                     || auth()->user()?->can('jurnal.bank.kelola')
@@ -411,10 +414,11 @@
                     || auth()->user()?->can('aruskas.lihat')
                     || auth()->user()?->can('aktivatetap.lihat')
                     || auth()->user()?->can('master.kelola')
-                    || auth()->user()?->can('master.coa.kelola'))
+                    || auth()->user()?->can('master.coa.kelola')
+                    || auth()->user()?->can('lihat.semua'))
                     <flux:sidebar.group :heading="__('Akunting')" icon="calculator" expandable
                                         :expanded="request()->routeIs('akunting.*') || request()->routeIs('master.coa.*')">
-                        @canany(['master.kelola', 'master.coa.kelola'])
+                        @canany(['master.kelola', 'master.coa.kelola', 'lihat.semua'])
                             <flux:sidebar.item icon="calculator" :href="route('master.coa.index')"
                                                :current="request()->routeIs('master.coa.*')" wire:navigate>
                                 {{ __('COA') }}
@@ -427,6 +431,13 @@
                                                :current="request()->routeIs('akunting.input-jurnal.*') || request()->routeIs('akunting.jurnal-umum.*') || request()->routeIs('akunting.jurnal-bank.*') || request()->routeIs('akunting.jurnal-kaskecil.*')"
                                                wire:navigate>
                                 {{ __('Input Jurnal') }}
+                            </flux:sidebar.item>
+                        @endif
+                        {{-- Mode lihat (Advisor): Jurnal Umum langsung, tanpa halaman Input Jurnal. --}}
+                        @if (\App\Support\ModeLihat::aktif())
+                            <flux:sidebar.item icon="document-text" :href="route('akunting.jurnal-umum.index')"
+                                               :current="request()->routeIs('akunting.jurnal-umum.*')" wire:navigate>
+                                {{ __('Jurnal Umum') }}
                             </flux:sidebar.item>
                         @endif
                         @can('bukubesar.lihat')

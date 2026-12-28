@@ -28,7 +28,7 @@ it('menautkan manifest dan mendaftarkan service worker di halaman masuk dan hala
 
     foreach ([$masuk, $dashboard] as $html) {
         expect($html)->toContain('/erp-app/manifest.json')
-            ->and($html)->toContain("navigator.serviceWorker.register('/sw-erp.js'")
+            ->and($html)->toContain("navigator.serviceWorker.register('/sw-erp.js")
             ->and($html)->not->toContain('/dbos-app/manifest.json');
     }
 });

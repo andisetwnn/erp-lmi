@@ -8,7 +8,7 @@
     // yang mendapat pemilih ini.
     $daftar = [
         'executive' => ['label' => 'Executive', 'route' => 'dashboard.executive', 'untuk' => 'Super admin'],
-        'direksi' => ['label' => 'Direksi', 'route' => 'dashboard.direksi', 'untuk' => 'Direktur'],
+        'direksi' => ['label' => 'Direksi', 'route' => 'dashboard.direksi', 'untuk' => 'Direksi'],
         'finance' => ['label' => 'Keuangan', 'route' => 'dashboard.finance', 'untuk' => 'Finance'],
         'pm' => ['label' => 'Project Manager', 'route' => 'dashboard.pm', 'untuk' => 'Project manager'],
         'kpr' => ['label' => 'Admin KPR', 'route' => 'dashboard.kpr', 'untuk' => 'Pemberkasan KPR'],

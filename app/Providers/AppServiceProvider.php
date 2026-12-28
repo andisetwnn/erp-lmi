@@ -10,15 +10,20 @@ use App\Observers\ProspectCustomerObserver;
 use App\Observers\RumahObserver;
 use App\Observers\TipeRumahObserver;
 use App\Services\PushNotifikasiService;
+use App\Support\ModeLihat;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Activitylog\Models\Activity;
+
+use function Livewire\on;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -43,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
         ProspectCustomer::observe(ProspectCustomerObserver::class);
 
         $this->registerNotifikasiHp();
+        $this->jagaModeLihat();
     }
 
     /**
@@ -50,6 +56,31 @@ class AppServiceProvider extends ServiceProvider
      * diaktifkan di sesi itu dilepas — HP bersama tidak terus menerima notifikasi
      * milik orang yang sudah keluar.
      */
+    /**
+     * Penjaga pusat mode lihat (Advisor, 28 Des 2026): setiap penyimpanan/penghapusan data dan
+     * setiap unggahan berkas ditolak, walau ada tombol aksi yang terlewat disembunyikan.
+     */
+    protected function jagaModeLihat(): void
+    {
+        $tolak = function (string $kejadian, array $data): void {
+            $model = $data[0] ?? null;
+
+            if ($model instanceof Model && ModeLihat::aktif() && ! ModeLihat::bolehDitulis($model)) {
+                throw new AuthorizationException(ModeLihat::PESAN);
+            }
+        };
+
+        Event::listen('eloquent.saving: *', $tolak);
+        Event::listen('eloquent.deleting: *', $tolak);
+
+        // Unggahan Livewire selalu diawali panggilan _startUpload — tolak sebelum berkas masuk.
+        on('call', function ($component, string $method): void {
+            if ($method === '_startUpload' && ModeLihat::aktif()) {
+                throw new AuthorizationException(ModeLihat::PESAN);
+            }
+        });
+    }
+
     protected function registerNotifikasiHp(): void
     {
         Activity::created(fn (Activity $kejadian) => app(PushNotifikasiService::class)->catat($kejadian));

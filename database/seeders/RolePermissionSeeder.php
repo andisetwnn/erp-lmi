@@ -116,6 +116,9 @@ class RolePermissionSeeder extends Seeder
             'log.lihat',
             'monitoring.lihat',    // Feed monitoring realtime + notifikasi (PM, Direktur)
             'notifikasi.keuangan', // Bell notif khusus event Keuangan
+
+            // ─── MODE LIHAT ───
+            'lihat.semua',         // Buka halaman daftar (Master, Jurnal Umum, Penerimaan, Promo, Target) tanpa bisa mengubah — Advisor
         ];
     }
 
@@ -290,6 +293,13 @@ class RolePermissionSeeder extends Seeder
         // sementara hanya Bu Uli (10 Nov 2026). Diturunkan dari finance supaya izin keuangan yang
         // ditambah kemudian ikut terbawa.
         $matriks['staf-keuangan'] = array_values(array_diff($matriks['finance'], ['jurnal.post', 'utj.verifikasi', 'pembelian.review']));
+
+        // Advisor (28 Des 2026): melihat semua seperti admin, tanpa User Akses/Notifikasi dan tanpa
+        // bisa mengubah apa pun. Diturunkan dari daftar izin supaya izin "lihat" baru ikut terbawa.
+        $matriks['advisor'] = array_values(array_filter(
+            self::daftarIzin(),
+            fn (string $izin) => str_ends_with($izin, '.lihat') || in_array($izin, ['lihat.semua', 'spr.cetak'], true),
+        ));
 
         return $matriks;
     }

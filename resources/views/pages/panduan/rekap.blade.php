@@ -131,9 +131,9 @@ new #[Title('Rekap Pembaca Panduan')] class extends Component
 
 @php
     $labelPeran = fn (string $nama) => [
-        'super-admin' => 'Super Admin', 'direktur' => 'Direktur', 'project-manager' => 'Project Manager',
+        'super-admin' => 'Super Admin', 'direktur' => 'Direksi', 'project-manager' => 'Project Manager',
         'finance' => 'Keuangan', 'staf-keuangan' => 'Staf Keuangan', 'admin-kpr' => 'Admin KPR',
-        'admin-sales' => 'Admin Sales', 'admin-teknik' => 'Admin Teknik', 'admin-legal' => 'Admin Legal',
+        'admin-sales' => 'Admin Sales', 'admin-teknik' => 'Admin Teknik', 'admin-legal' => 'Admin Legal', 'advisor' => 'Advisor',
         'sales-dbos' => 'Sales lapangan (DBOS)', 'pimpinan-sales' => 'Pimpinan grup (DBOS)',
     ][$nama] ?? ucwords(str_replace('-', ' ', $nama));
 @endphp
