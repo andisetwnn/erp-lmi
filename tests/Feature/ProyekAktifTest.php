@@ -130,3 +130,57 @@ it('mengabaikan pilihan proyek yang tidak ada', function () {
 
     expect(session(ProyekAktif::SESI))->toBe($this->proyek->id);
 });
+
+// ── Proyek terpilih otomatis & diingat, pemilih di bilah atas (28 Des 2026) ──
+
+/** Proyek kedua, untuk kasus yang perlu memilih. */
+function proyekKedua(): Proyek
+{
+    $kedua = Proyek::firstOrFail()->replicate();
+    $kedua->fill(['nama_proyek' => 'Taman Kedua', 'nama_perumahan' => 'Perumahan Taman Kedua', 'kode_surat' => 'TK2'])->save();
+
+    return $kedua;
+}
+
+it('langsung memakai satu-satunya proyek tanpa perlu memilih', function () {
+    expect(Proyek::count())->toBe(1);
+
+    $this->actingAs($this->admin)->followingRedirects()->get(route('dashboard'))->assertOk();
+
+    expect(session(ProyekAktif::SESI))->toBe($this->proyek->id);
+});
+
+it('tidak memilih otomatis kalau proyek lebih dari satu dan belum pernah dipilih', function () {
+    proyekKedua();
+
+    $this->actingAs($this->admin)->followingRedirects()->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Pilih Proyek');
+
+    expect(session(ProyekAktif::SESI))->toBeNull();
+});
+
+it('mengingat proyek terakhir yang dipilih untuk login berikutnya', function () {
+    $kedua = proyekKedua();
+    session()->setPreviousUrl(url('/dashboard'));
+
+    Livewire::actingAs($this->admin)->test('active-proyek')->call('selectProyek', $kedua->id);
+    expect($this->admin->fresh()->proyek_terakhir_id)->toBe($kedua->id);
+
+    // Sesi baru (login ulang): langsung memakai pilihan terakhir.
+    session()->flush();
+    $this->actingAs($this->admin->fresh())->followingRedirects()->get(route('dashboard'))->assertOk();
+
+    expect(session(ProyekAktif::SESI))->toBe($kedua->id);
+});
+
+it('menampilkan proyek aktif di bilah atas, bukan di sidebar', function () {
+    $halaman = $this->actingAs($this->admin)->followingRedirects()->get(route('dashboard'))->assertOk()->getContent();
+
+    $awalSidebar = strpos($halaman, 'data-flux-sidebar');
+    $akhirSidebar = strpos($halaman, '</ui-sidebar>');
+
+    expect(substr_count($halaman, 'wire:name="active-proyek"'))->toBe(2)
+        ->and(substr($halaman, $awalSidebar, max(0, $akhirSidebar - $awalSidebar)))->not->toContain('active-proyek')
+        ->and($halaman)->toContain($this->proyek->nama_proyek);
+});

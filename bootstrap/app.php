@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsurePimpinan;
 use App\Http\Middleware\EnsureSalesLapangan;
 use App\Http\Middleware\HeaderKeamanan;
+use App\Http\Middleware\IsiProyekAktif;
 use App\Http\Middleware\PastikanAkunAktif;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,7 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7']);
 
         $middleware->append(HeaderKeamanan::class);
-        $middleware->web(append: [PastikanAkunAktif::class]);
+        $middleware->web(append: [PastikanAkunAktif::class, IsiProyekAktif::class]);
 
         $middleware->alias([
             'role' => RoleMiddleware::class,

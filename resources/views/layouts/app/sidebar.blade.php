@@ -48,26 +48,26 @@
                 }
             }
         </style>
+        @php
+            // Semua izin yang membuka halaman ber-lingkup proyek harus ada di sini.
+            // Kalau ada yang terlewat, pemiliknya kehilangan pemilih proyek sementara
+            // halamannya sendiri menuntut proyek dipilih dulu — buntu total.
+            $bolehPilihProyek = auth()->user()?->canAny([
+                'master.kelola', 'master.proyek.kelola', 'master.tipe.kelola', 'master.rumah.kelola',
+                'spr.lihat', 'spr.approve', 'pembayaran.kelola',
+                'pemberkasan.kelola', 'pemberkasan.lihat',
+                'matrix.lihat', 'teknik.rumah.lihat', 'laporan.lihat',
+                'legal.lihat', 'legal.pengajuan.kelola', 'legal.sertifikat.kelola', 'legal.serahterima.kelola',
+            ]) ?? false;
+            $punyaLonceng = auth()->user()?->can('monitoring.lihat') || auth()->user()?->can('notifikasi.keuangan');
+        @endphp
+
         <flux:sidebar sticky collapsible class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ route('dashboard') }}" wire:navigate />
                 <flux:sidebar.collapse />
             </flux:sidebar.header>
 
-            @auth
-                {{-- Semua izin yang membuka halaman ber-lingkup proyek harus ada di sini.
-                     Kalau ada yang terlewat, pemiliknya kehilangan picker sementara
-                     halamannya sendiri menuntut proyek dipilih dulu — buntu total. --}}
-                @canany([
-                    'master.kelola', 'master.proyek.kelola', 'master.tipe.kelola', 'master.rumah.kelola',
-                    'spr.lihat', 'spr.approve', 'pembayaran.kelola',
-                    'pemberkasan.kelola', 'pemberkasan.lihat',
-                    'matrix.lihat', 'teknik.rumah.lihat', 'laporan.lihat',
-                    'legal.lihat', 'legal.pengajuan.kelola', 'legal.sertifikat.kelola', 'legal.serahterima.kelola',
-                ])
-                    <livewire:active-proyek />
-                @endcanany
-            @endauth
 
             <flux:sidebar.nav>
                 <flux:sidebar.group :heading="__('Platform')" class="grid">
@@ -531,12 +531,18 @@
             <x-desktop-user-menu class="hidden lg:block" :name="auth()->user()->name" />
         </flux:sidebar>
 
-        {{-- Notif bell fixed di top-right (desktop) — PM/Direktur (semua event) atau Keuangan (event khusus) --}}
-        @if (auth()->user()?->can('monitoring.lihat') || auth()->user()?->can('notifikasi.keuangan'))
-            <div class="pointer-events-none fixed right-4 top-3 z-40 hidden lg:block">
-                <div class="pointer-events-auto rounded-full border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
-                    <livewire:notification-bell />
-                </div>
+        {{-- Pojok kanan atas (desktop): proyek aktif + lonceng. Proyek di sini tetap terlihat walau
+             sidebar diciutkan (28 Des 2026; dulu di dalam sidebar dan ikut hilang). --}}
+        @if ($bolehPilihProyek || $punyaLonceng)
+            <div class="pointer-events-none fixed right-4 top-3 z-40 hidden items-center gap-2 lg:flex">
+                @if ($bolehPilihProyek)
+                    <div class="pointer-events-auto"><livewire:active-proyek tempat="atas" /></div>
+                @endif
+                @if ($punyaLonceng)
+                    <div class="pointer-events-auto rounded-full border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+                        <livewire:notification-bell />
+                    </div>
+                @endif
             </div>
         @endif
 
@@ -544,9 +550,13 @@
         <flux:header class="lg:hidden">
             <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
 
+            @if ($bolehPilihProyek)
+                <livewire:active-proyek tempat="hp" />
+            @endif
+
             <flux:spacer />
 
-            @if (auth()->user()?->can('monitoring.lihat') || auth()->user()?->can('notifikasi.keuangan'))
+            @if ($punyaLonceng)
                 <livewire:notification-bell />
             @endif
 

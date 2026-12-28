@@ -7,11 +7,14 @@ use Illuminate\Support\Uri;
 use Livewire\Component;
 
 new class extends Component {
+    /** 'atas' = bilah atas desktop (sebelah lonceng), 'hp' = bilah atas HP (sebelah tombol menu). */
+    public string $tempat = 'atas';
+
     public ?int $activeProyekId = null;
 
     public function mount(): void
     {
-        $this->activeProyekId = session('active_proyek_id');
+        $this->activeProyekId = ProyekAktif::id();
     }
 
     public function with(): array
@@ -24,7 +27,7 @@ new class extends Component {
 
     public function openPicker(): void
     {
-        Flux::modal('global-proyek-picker')->show();
+        Flux::modal('global-proyek-picker-'.$this->tempat)->show();
     }
 
     /**
@@ -43,6 +46,7 @@ new class extends Component {
         }
 
         session([ProyekAktif::SESI => $id]);
+        ProyekAktif::ingat($id);
         $this->activeProyekId = $id;
 
         $this->redirect($this->halamanSaatIni(), navigate: false);
@@ -61,24 +65,45 @@ new class extends Component {
     }
 }; ?>
 
-<div class="px-3 pb-2 in-data-flux-sidebar-collapsed-desktop:hidden">
-    <button type="button" wire:click="openPicker"
-            class="group flex w-full items-center gap-2 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-left transition hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-zinc-500 dark:hover:bg-zinc-700">
-        <flux:icon.home-modern class="size-4 shrink-0 text-zinc-500" />
-        <div class="min-w-0 flex-1">
-            <div class="truncate text-xs font-semibold text-zinc-900 dark:text-white">
-                {{ $activeProyek?->nama_proyek ?? __('Pilih Proyek') }}
-            </div>
-            @if ($activeProyek)
-                <div class="truncate text-[10px] text-zinc-500">
-                    {{ $activeProyek->nama_perumahan }}@if ($activeProyek->kota_kabupaten) <span class="text-zinc-400">· {{ $activeProyek->kota_kabupaten }}</span>@endif
-                </div>
+@php
+    // Proyek hanya satu: cukup label, tidak ada yang perlu dipilih.
+    $bisaGanti = ! $activeProyek || $proyekList->count() > 1;
+    // Logo proyek (berisi namanya) menggantikan ikon + nama; tanpa logo kembali ke ikon + nama.
+    $logoProyek = $activeProyek?->logo && \Illuminate\Support\Facades\Storage::disk('public')->exists($activeProyek->logo)
+        ? asset('storage/'.$activeProyek->logo)
+        : null;
+    $judul = $activeProyek ? trim($activeProyek->nama_proyek.' — '.$activeProyek->nama_perumahan.($activeProyek->kota_kabupaten ? ' · '.$activeProyek->kota_kabupaten : '')) : null;
+    $kelasChip = $tempat === 'hp'
+        ? 'flex h-9 min-w-0 max-w-[52vw] items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-900'
+        : 'flex h-10 max-w-72 items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 text-sm shadow-sm dark:border-zinc-700 dark:bg-zinc-900';
+@endphp
+
+<div class="min-w-0">
+    @if ($bisaGanti)
+        <button type="button" wire:click="openPicker" title="{{ $judul ?? __('Pilih proyek') }}"
+                class="{{ $kelasChip }} transition hover:border-zinc-400 hover:bg-zinc-50 dark:hover:border-zinc-500 dark:hover:bg-zinc-800">
+            @if ($logoProyek)
+                <img src="{{ $logoProyek }}" alt="{{ $activeProyek->nama_proyek }}" class="{{ $tempat === 'hp' ? 'h-5 max-w-36' : 'h-6 max-w-44' }} w-auto object-contain" />
+            @else
+                <flux:icon.home-modern variant="mini" class="shrink-0 text-zinc-500" />
+                <span @class(['truncate font-semibold', 'text-zinc-800 dark:text-zinc-100' => $activeProyek, 'text-amber-700 dark:text-amber-400' => ! $activeProyek])>
+                    {{ $activeProyek?->nama_proyek ?? __('Pilih Proyek') }}
+                </span>
+            @endif
+            <flux:icon.chevron-down variant="micro" class="shrink-0 text-zinc-400" />
+        </button>
+    @else
+        <div class="{{ $kelasChip }}" title="{{ $judul }}">
+            @if ($logoProyek)
+                <img src="{{ $logoProyek }}" alt="{{ $activeProyek->nama_proyek }}" class="{{ $tempat === 'hp' ? 'h-5 max-w-36' : 'h-6 max-w-44' }} w-auto object-contain" />
+            @else
+                <flux:icon.home-modern variant="mini" class="shrink-0 text-zinc-500" />
+                <span class="truncate font-semibold text-zinc-800 dark:text-zinc-100">{{ $activeProyek->nama_proyek }}</span>
             @endif
         </div>
-        <flux:icon.arrows-right-left class="size-3 shrink-0 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200" />
-    </button>
+    @endif
 
-    <flux:modal name="global-proyek-picker" class="md:w-lg">
+    <flux:modal :name="'global-proyek-picker-'.$tempat" class="md:w-lg">
         <div class="space-y-5">
             <flux:heading size="lg">{{ __('Pilih Proyek Aktif') }}</flux:heading>
 
