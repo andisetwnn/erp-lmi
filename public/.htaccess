@@ -33,6 +33,12 @@
 # Content-Encoding" di dalamnya membuat halaman terkompresi tampil sebagai
 # karakter acak karena browser tidak diberi tahu isinya terkompresi.
 <IfModule mod_headers.c>
+    # Service worker selalu dicek ulang (28 Des 2026). Dulu ikut cache 7 hari bawaan hosting,
+    # sehingga HP — terutama iPhone — bisa terus menjalankan versi lama tanpa penangan notifikasi.
+    <FilesMatch "^sw-(erp|dbos)\.js$">
+        Header set Cache-Control "no-cache, max-age=0, must-revalidate"
+    </FilesMatch>
+
     SetEnvIf Request_URI "^/storage/proyek-siteplan/" SITEPLAN_ASLI
     Header set Cache-Control "no-transform, public, max-age=31536000" env=SITEPLAN_ASLI
 </IfModule>

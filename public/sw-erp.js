@@ -12,7 +12,7 @@
  * lama yang nyangkut di ponsel jauh lebih merepotkan daripada memuat ulang
  * dari jaringan.
  */
-const VERSI = 'erp-v1';
+const VERSI = 'erp-v2';
 const HALAMAN_OFFLINE = '/erp-app/offline.html';
 const BEKAL = [HALAMAN_OFFLINE, '/erp-app/icon-192.png'];
 
@@ -60,17 +60,20 @@ self.addEventListener('push', (event) => {
         isi = { isi: event.data ? event.data.text() : '' };
     }
 
+    const judul = isi.judul || 'ERP LMI';
+    const dasar = { body: isi.isi || '', tag: isi.tag || undefined, data: { url: isi.url || '/dashboard' } };
+
+    // Setiap pesan WAJIB tampil: iPhone membatalkan langganan diam-diam bila pesan masuk
+    // tanpa notifikasi. Kalau opsi tambahan ditolak browser, tampilkan versi sederhana.
     event.waitUntil(
-        self.registration.showNotification(isi.judul || 'ERP LMI', {
-            body: isi.isi || '',
+        self.registration.showNotification(judul, {
+            ...dasar,
             icon: '/erp-app/icon-192.png',
             badge: '/erp-app/badge-96.png',
-            tag: isi.tag || undefined,
             renotify: !! isi.tag,
             timestamp: isi.waktu || Date.now(),
             vibrate: [200, 100, 200],
-            data: { url: isi.url || '/dashboard' },
-        })
+        }).catch(() => self.registration.showNotification(judul, dasar))
     );
 });
 
