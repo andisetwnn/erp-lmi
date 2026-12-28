@@ -5,6 +5,8 @@
  * Lingkupnya seluruh situs ("/"). Halaman /dbos tetap dipegang service worker
  * DBOS bila sudah terpasang, karena lingkup yang lebih sempit yang menang.
  *
+ * Sejak 22 Des 2026 juga menampilkan notifikasi HP (lihat bagian push di bawah).
+ *
  * Yang di-cache hanya halaman "tidak ada koneksi" beserta ikonnya. Berkas
  * aplikasi sengaja TIDAK di-cache: sistemnya masih sering berubah, dan versi
  * lama yang nyangkut di ponsel jauh lebih merepotkan daripada memuat ulang
@@ -46,4 +48,44 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
         fetch(req).catch(() => caches.match(HALAMAN_OFFLINE))
     );
+});
+
+// Notifikasi ke HP (22 Des 2026): pesan dari ERP ditampilkan sebagai notifikasi
+// HP — berbunyi dengan nada notifikasi HP dan bergetar, walau ERP sedang ditutup.
+self.addEventListener('push', (event) => {
+    let isi = {};
+    try {
+        isi = event.data ? event.data.json() : {};
+    } catch (e) {
+        isi = { isi: event.data ? event.data.text() : '' };
+    }
+
+    event.waitUntil(
+        self.registration.showNotification(isi.judul || 'ERP LMI', {
+            body: isi.isi || '',
+            icon: '/erp-app/icon-192.png',
+            badge: '/erp-app/badge-96.png',
+            tag: isi.tag || undefined,
+            renotify: !! isi.tag,
+            timestamp: isi.waktu || Date.now(),
+            vibrate: [200, 100, 200],
+            data: { url: isi.url || '/dashboard' },
+        })
+    );
+});
+
+// Notifikasi diketuk: buka halamannya di jendela ERP yang sudah terbuka, atau buka baru.
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const tujuan = new URL(event.notification.data?.url || '/dashboard', self.location.origin).href;
+
+    event.waitUntil((async () => {
+        const jendela = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        const erp = jendela.find((w) => new URL(w.url).origin === self.location.origin && ! new URL(w.url).pathname.startsWith('/dbos'));
+        if (erp) {
+            await erp.focus();
+            return erp.navigate ? erp.navigate(tujuan).catch(() => self.clients.openWindow(tujuan)) : null;
+        }
+        return self.clients.openWindow(tujuan);
+    })());
 });

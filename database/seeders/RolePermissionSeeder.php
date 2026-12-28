@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Support\Notifikasi;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -333,5 +334,8 @@ class RolePermissionSeeder extends Seeder
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        // Isi awal Pengaturan Notifikasi (lonceng + HP) — hanya bila belum ada aturan sama sekali.
+        Notifikasi::isiAturanAwal();
     }
 }

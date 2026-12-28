@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Master\Spr;
+use App\Support\BusinessActivityLogger;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Title;
@@ -52,6 +53,7 @@ new #[Title('Review SPR')] class extends Component
             // Snapshot TTD PM saat approve — supaya print dokumen stabil.
             'ttd_pm_path' => Auth::user()->tanda_tangan_path,
         ]);
+        BusinessActivityLogger::sprPersetujuanPm($this->spr, true);
 
         Flux::toast(variant: 'success', text: "SPR {$this->spr->nomor_display} berhasil disetujui.");
         $this->redirect(route('approval.spr.index'), navigate: true);
@@ -71,6 +73,7 @@ new #[Title('Review SPR')] class extends Component
             'pm_catatan' => null,
             'ttd_pm_path' => null,
         ]);
+        BusinessActivityLogger::sprPersetujuanPm($this->spr, false);
 
         Flux::modal('konfirmasi-batal-approve')->close();
         Flux::toast(variant: 'success', text: "Approval PM untuk SPR {$this->spr->nomor_display} dibatalkan.");

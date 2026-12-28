@@ -243,8 +243,8 @@ new #[Title('Pengguna Sistem')] class extends Component
         // Laporan & Monitoring
         'laporan.lihat'             => 'Mengakses menu Laporan (Penjualan, Stok Unit, Kwitansi Masuk, Tunggakan UM, Pembatalan, Peringkat Sales).',
         'log.lihat'                 => 'Melihat Log Aktivitas (audit trail seluruh tindakan pengguna di dalam sistem).',
-        'monitoring.lihat'          => 'Melihat feed monitoring realtime beserta notifikasi lonceng untuk seluruh aktivitas sistem.',
-        'notifikasi.keuangan'       => 'Menerima notifikasi lonceng khusus untuk aktivitas yang berkaitan dengan tim Keuangan (SPR baru menunggu verifikasi UTJ, konsumen selesai tanda tangan, dan sebagainya).',
+        'monitoring.lihat'          => 'Melihat feed monitoring realtime seluruh aktivitas sistem. Isi lonceng dan notifikasi HP diatur di User Akses › Notifikasi.',
+        'notifikasi.keuangan'       => 'Tidak berpengaruh lagi — isi lonceng dan notifikasi HP tiap peran sekarang diatur di User Akses › Notifikasi.',
     ];
 
     // Remap prefix permission ke nama group yang lebih ringkas (biar akunting jadi 1 section, bukan 7)

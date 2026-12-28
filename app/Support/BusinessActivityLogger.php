@@ -35,6 +35,9 @@ class BusinessActivityLogger
         'booking.created' => 'Booking Baru',
         'spr.submitted' => 'SPR Diajukan',
         'spr.approved' => 'SPR Disetujui',
+        'spr.menunggu_pm' => 'SPR Menunggu Persetujuan PM',
+        'spr.disetujui_pm' => 'SPR Disetujui PM',
+        'spr.batal_disetujui_pm' => 'Persetujuan PM Dibatalkan',
         'spr.rejected' => 'SPR Ditolak',
         'spr.cancelled' => 'SPR Dibatalkan',
         'spr.akad' => 'Akad Kredit',
@@ -45,6 +48,8 @@ class BusinessActivityLogger
         // Keuangan
         'utj.verified' => 'UTJ Diverifikasi',
         'realisasi.created' => 'Realisasi Pembayaran',
+        'realisasi.updated' => 'Realisasi Diubah',
+        'realisasi.deleted' => 'Realisasi Dihapus',
         'refund.processed' => 'Refund Diproses',
         'materai.stamped' => 'e-Materai Ditempel',
         // Unit
@@ -115,6 +120,7 @@ class BusinessActivityLogger
         'peran.dihapus' => 'Role Dihapus',
         'izin.diberikan' => 'Izin Diberikan',
         'izin.dicabut' => 'Izin Dicabut',
+        'notifikasi.diubah' => 'Pengaturan Notifikasi Diubah',
     ];
 
     /** Nama status unit sebagaimana tampil di layar. */
@@ -202,6 +208,49 @@ class BusinessActivityLogger
                 'nilai' => (float) $spr->total_harga,
             ])
             ->log("SPR #{$spr->nomor_display} disetujui · {$customer}");
+    }
+
+    /**
+     * UTJ sudah dikonfirmasi Keuangan → SPR menunggu persetujuan Project Manager (28 Des 2026).
+     * Menggantikan 'spr.approved' yang dulu dicatat di titik ini dan terbaca seolah PM sudah setuju.
+     */
+    public static function sprMenungguPm(Spr $spr): void
+    {
+        $spr->loadMissing('prospectCustomer', 'rumah');
+
+        activity('penjualan')
+            ->causedBy(self::causer())
+            ->performedOn($spr)
+            ->event('spr.menunggu_pm')
+            ->withProperties([
+                'nomor_spr' => $spr->nomor_spr,
+                'customer' => $spr->prospectCustomer?->nama_lengkap,
+                'unit' => $spr->rumah?->kode_unit,
+            ])
+            ->log("SPR #{$spr->nomor_display} menunggu persetujuan PM · ".($spr->prospectCustomer?->nama_lengkap ?? '—').' · unit '.($spr->rumah?->kode_unit ?? '—'));
+    }
+
+    /** Project Manager menyetujui atau membatalkan persetujuan SPR di menu Approval. */
+    public static function sprPersetujuanPm(Spr $spr, bool $disetujui): void
+    {
+        $spr->loadMissing('prospectCustomer', 'rumah');
+
+        $log = activity('penjualan')
+            ->causedBy(self::causer())
+            ->performedOn($spr)
+            ->withProperties([
+                'nomor_spr' => $spr->nomor_spr,
+                'customer' => $spr->prospectCustomer?->nama_lengkap,
+                'catatan' => $disetujui ? $spr->pm_catatan : null,
+            ]);
+
+        if ($disetujui) {
+            $log->event('spr.disetujui_pm');
+        } else {
+            $log->event('spr.batal_disetujui_pm');
+        }
+
+        $log->log("SPR #{$spr->nomor_display} ".($disetujui ? 'disetujui PM' : 'batal disetujui PM').' · '.($spr->prospectCustomer?->nama_lengkap ?? '—'));
     }
 
     public static function sprRejected(Spr $spr, ?string $alasan = null): void
@@ -1026,6 +1075,7 @@ class BusinessActivityLogger
             'peran.dihapus' => $log->event('peran.dihapus'),
             'izin.diberikan' => $log->event('izin.diberikan'),
             'izin.dicabut' => $log->event('izin.dicabut'),
+            'notifikasi.diubah' => $log->event('notifikasi.diubah'),
         };
 
         if ($subjek) {

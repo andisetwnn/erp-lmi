@@ -59,7 +59,7 @@
                 'matrix.lihat', 'teknik.rumah.lihat', 'laporan.lihat',
                 'legal.lihat', 'legal.pengajuan.kelola', 'legal.sertifikat.kelola', 'legal.serahterima.kelola',
             ]) ?? false;
-            $punyaLonceng = auth()->user()?->can('monitoring.lihat') || auth()->user()?->can('notifikasi.keuangan');
+            $punyaLonceng = \App\Support\Notifikasi::punyaLonceng(auth()->user());
         @endphp
 
         <flux:sidebar sticky collapsible class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
@@ -508,8 +508,12 @@
 
                 @can('user.kelola')
                     <flux:sidebar.item icon="shield-check" :href="route('user-akses.index')"
-                                       :current="request()->routeIs('user-akses.*')" wire:navigate>
+                                       :current="request()->routeIs('user-akses.index')" wire:navigate>
                         {{ __('User Akses') }}
+                    </flux:sidebar.item>
+                    <flux:sidebar.item icon="bell-alert" :href="route('user-akses.notifikasi')"
+                                       :current="request()->routeIs('user-akses.notifikasi')" wire:navigate>
+                        {{ __('Notifikasi') }}
                     </flux:sidebar.item>
                 @endcan
             </flux:sidebar.nav>

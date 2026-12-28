@@ -75,6 +75,7 @@ new #[Title('Monitoring')] class extends Component
         'tipe.deleted', 'sertifikat.bast_dibatalkan', 'rencana_akad.dikembalikan', 'rencana_akad.batal',
         'jurnal.dibalik', 'jurnal.dihapus', 'pr.ditolak', 'po.dibatalkan', 'po.ditutup', 'supplier.dihapus',
         'pengaturan_pembelian.diubah', 'user.dinonaktifkan', 'user.sandi_direset', 'peran.dihapus', 'izin.dicabut',
+        'notifikasi.diubah',
     ];
 
     /** Jam kerja kantor, ditandai di grafik denyut supaya aktivitas di luar jam kerja mudah terlihat. */
@@ -95,6 +96,9 @@ new #[Title('Monitoring')] class extends Component
         'booking.created'   => ['Booking Baru', 'home-modern', 'orange', 'penjualan'],
         'spr.submitted'     => ['SPR Diajukan', 'document-plus', 'emerald', 'penjualan'],
         'spr.approved'      => ['SPR Disetujui', 'check-circle', 'emerald', 'penjualan'],
+        'spr.menunggu_pm'   => ['SPR Menunggu Persetujuan PM', 'clock', 'amber', 'penjualan'],
+        'spr.disetujui_pm'  => ['SPR Disetujui PM', 'check-badge', 'emerald', 'penjualan'],
+        'spr.batal_disetujui_pm' => ['Persetujuan PM Dibatalkan', 'arrow-uturn-left', 'amber', 'penjualan'],
         'spr.rejected'      => ['SPR Ditolak', 'x-circle', 'rose', 'penjualan'],
         'spr.cancelled'     => ['SPR Dibatalkan', 'x-mark', 'rose', 'penjualan'],
         'spr.switched'      => ['SPR Pindah Unit', 'arrows-right-left', 'blue', 'penjualan'],
@@ -180,6 +184,7 @@ new #[Title('Monitoring')] class extends Component
         'login.berhasil' => ['Masuk', 'arrow-right-end-on-rectangle', 'teal', 'login'],
         'login.gagal' => ['Gagal Masuk', 'exclamation-triangle', 'amber', 'login'],
         'login.dikunci' => ['Login Dikunci Sementara', 'lock-closed', 'rose', 'login'],
+        'notifikasi.diubah' => ['Pengaturan Notifikasi Diubah', 'bell-alert', 'amber', 'akses'],
     ];
 
     /** Deskripsi tooltip per event — dijelaskan supaya user paham. */
@@ -189,7 +194,10 @@ new #[Title('Monitoring')] class extends Component
         'login.dikunci' => 'Terlalu banyak percobaan masuk dalam satu menit, sehingga login ditahan sementara. Bisa salah ketik berulang, bisa juga orang yang menebak sandi.',
         'booking.created'   => 'Booking unit baru dibuat oleh sales. Customer siap masuk ke tahap SPR.',
         'spr.submitted'     => 'Sales mengajukan SPR baru. Menunggu Keuangan verifikasi bukti transfer UTJ.',
-        'spr.approved'      => 'Project Manager menyetujui isi kontrak SPR. Selanjutnya menunggu TTD konsumen.',
+        'spr.approved'      => 'Catatan lama (sampai 28 Des 2026): dicatat saat Keuangan mengonfirmasi UTJ, sebelum PM menyetujui. Sejak itu dicatat sebagai "SPR Menunggu Persetujuan PM".',
+        'spr.menunggu_pm'   => 'Keuangan sudah mengonfirmasi UTJ. SPR menunggu Project Manager menyetujui isi kontraknya di menu Approval.',
+        'spr.disetujui_pm'  => 'Project Manager menyetujui isi kontrak SPR. Selanjutnya link tanda tangan dikirim ke konsumen.',
+        'spr.batal_disetujui_pm' => 'Project Manager membatalkan persetujuannya. SPR kembali menunggu persetujuan.',
         'spr.rejected'      => 'SPR ditolak Keuangan (bukti UTJ tidak sesuai) atau Project Manager.',
         'spr.cancelled'     => 'SPR dibatalkan (customer mengundurkan diri, tolak bank, dll).',
         'spr.switched'      => 'Customer pindah ke unit lain. SPR lama dibatalkan, SPR baru diterbitkan (nomor transaksi PK/YYYY/MM/XXXX).',
@@ -263,6 +271,7 @@ new #[Title('Monitoring')] class extends Component
         'peran.dihapus' => 'Role dihapus.',
         'izin.diberikan' => 'Izin akses diberikan ke sebuah role.',
         'izin.dicabut' => 'Izin akses dicabut dari sebuah role.',
+        'notifikasi.diubah' => 'Pengaturan notifikasi diubah: kejadian yang diterima sebuah peran, notifikasi ke HP, jam tenang, atau HP yang terdaftar.',
     ];
 
     /**

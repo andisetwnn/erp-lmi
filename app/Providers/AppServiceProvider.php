@@ -5,15 +5,20 @@ namespace App\Providers;
 use App\Models\Master\ProspectCustomer;
 use App\Models\Master\Rumah;
 use App\Models\Master\TipeRumah;
+use App\Models\NotifikasiPerangkat;
 use App\Observers\ProspectCustomerObserver;
 use App\Observers\RumahObserver;
 use App\Observers\TipeRumahObserver;
+use App\Services\PushNotifikasiService;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Spatie\Activitylog\Models\Activity;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,7 +27,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Satu antrean notifikasi HP per permintaan.
+        $this->app->singleton(PushNotifikasiService::class);
     }
 
     /**
@@ -35,6 +41,25 @@ class AppServiceProvider extends ServiceProvider
         Rumah::observe(RumahObserver::class);
         TipeRumah::observe(TipeRumahObserver::class);
         ProspectCustomer::observe(ProspectCustomerObserver::class);
+
+        $this->registerNotifikasiHp();
+    }
+
+    /**
+     * Kejadian yang terekam ikut dikirim ke HP penerimanya. Saat keluar, HP yang
+     * diaktifkan di sesi itu dilepas — HP bersama tidak terus menerima notifikasi
+     * milik orang yang sudah keluar.
+     */
+    protected function registerNotifikasiHp(): void
+    {
+        Activity::created(fn (Activity $kejadian) => app(PushNotifikasiService::class)->catat($kejadian));
+
+        Event::listen(Logout::class, function (Logout $e): void {
+            $hash = session('notifikasi_perangkat');
+            if ($hash && $e->user) {
+                NotifikasiPerangkat::where('endpoint_hash', $hash)->where('user_id', $e->user->getAuthIdentifier())->delete();
+            }
+        });
     }
 
     /**

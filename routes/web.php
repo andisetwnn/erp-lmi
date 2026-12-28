@@ -136,6 +136,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // USER AKSES — kelola user & role sistem pusat (super-admin)
     Route::middleware('permission:user.kelola')->group(function () {
         Route::livewire('user-akses', 'pages::master.user')->name('user-akses.index');
+        // Pengaturan Notifikasi: kejadian per peran untuk lonceng + HP, saklar, jam tenang, HP aktif.
+        Route::livewire('user-akses/notifikasi', 'pages::master.notifikasi')->name('user-akses.notifikasi');
     });
 
     // PERIZINAN — Data Sertifikat (Admin Legal): satu tabel dokumen legal per unit,

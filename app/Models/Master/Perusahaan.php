@@ -23,12 +23,16 @@ class Perusahaan extends Model
         'pihak_kedua_no_rekening',
         'batas_persetujuan_direktur',
         'batas_po_gantung_hari',
+        'notif_hp_aktif',
+        'notif_jam_tenang_mulai',
+        'notif_jam_tenang_selesai',
         'updated_by_user_id',
     ];
 
     protected $casts = [
         'batas_persetujuan_direktur' => 'decimal:2',
         'batas_po_gantung_hari' => 'integer',
+        'notif_hp_aktif' => 'boolean',
     ];
 
     public function coa(): HasMany

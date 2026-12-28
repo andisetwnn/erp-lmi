@@ -165,7 +165,8 @@ new #[Title('Penerimaan Konsumen')] class extends Component
 
         $spr->load('prospectCustomer');
         BusinessActivityLogger::utjVerified($spr);
-        BusinessActivityLogger::sprApproved($spr);
+        // SPR kini menunggu persetujuan PM — PM diberi tahu lewat lonceng/HP.
+        BusinessActivityLogger::sprMenungguPm($spr);
 
         Flux::modal('konfirmasi-utj')->close();
         Flux::toast(
