@@ -134,7 +134,7 @@ it('mengabaikan pilihan proyek yang tidak ada', function () {
 // ── Proyek terpilih otomatis & diingat, pemilih di bilah atas (28 Des 2026) ──
 
 /** Proyek kedua, untuk kasus yang perlu memilih. */
-function proyekKedua(): Proyek
+function proyekKeduaUntukPemilih(): Proyek
 {
     $kedua = Proyek::firstOrFail()->replicate();
     $kedua->fill(['nama_proyek' => 'Taman Kedua', 'nama_perumahan' => 'Perumahan Taman Kedua', 'kode_surat' => 'TK2'])->save();
@@ -151,7 +151,7 @@ it('langsung memakai satu-satunya proyek tanpa perlu memilih', function () {
 });
 
 it('tidak memilih otomatis kalau proyek lebih dari satu dan belum pernah dipilih', function () {
-    proyekKedua();
+    proyekKeduaUntukPemilih();
 
     $this->actingAs($this->admin)->followingRedirects()->get(route('dashboard'))
         ->assertOk()
@@ -161,7 +161,7 @@ it('tidak memilih otomatis kalau proyek lebih dari satu dan belum pernah dipilih
 });
 
 it('mengingat proyek terakhir yang dipilih untuk login berikutnya', function () {
-    $kedua = proyekKedua();
+    $kedua = proyekKeduaUntukPemilih();
     session()->setPreviousUrl(url('/dashboard'));
 
     Livewire::actingAs($this->admin)->test('active-proyek')->call('selectProyek', $kedua->id);
